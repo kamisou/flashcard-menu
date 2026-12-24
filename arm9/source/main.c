@@ -147,18 +147,20 @@ static bool covers_progress(int done, int total)
 
 // A-Z strip: always the same letters, grayed out when the list has no game with
 // them. It is off for the emulators: they are not alphabetical.
-#define LETTERS 28      // '#', 'a'..'z' and other scripts
+#define LETTERS 27      // 'a'..'z', then '*' for all that is not a latin letter
 #define STRIP_X 244
 #define STRIP_W 12
-#define STRIP_H (192 - HEADER_H)   // down over the footer, so every letter fits
+#define CELL    7                  // height of each letter
+#define STRIP_H (LETTERS * CELL)   // the whole height of the screen, centered
+#define STRIP_Y ((192 - STRIP_H) / 2)
 static int letter_start[LETTERS];  // first entry of each letter in the list, -1 if none
-static int n_letters;              // 0: no strip
+static int n_letters;              // LETTERS, or 0 for no strip
 static bool strip_changed;
 
 static int letter_of(const Game *j)
 {
     int k = library_initial(j);
-    return k == 0 ? 0 : k == 0xFFFF ? 27 : k - 'a' + 1;
+    return k == 0xFFFF ? LETTERS - 1 : k - 'a';
 }
 
 static void build_letters(void)
@@ -166,9 +168,7 @@ static void build_letters(void)
     strip_changed = true;
     n_letters = 0;
     if (tab == TAB_EMULATORS) return;
-    n_letters = 27;          // the last one only if the card has such a title
-    for (int i = 0; i < n_games; i++)
-        if (!games[i]->system && letter_of(games[i]) == 27) n_letters = LETTERS;
+    n_letters = LETTERS;
     for (int i = 0; i < LETTERS; i++) letter_start[i] = -1;
     for (int i = 0; i < n_order; i++) {
         int l = letter_of(games[order[i]]);
@@ -223,6 +223,11 @@ static void draw_footer(void)
     for (int i = 0; i < 2; i++) total += draw_button(0, keys[i], labels[i], true);
     int gap = (256 - total) / 3, x = gap;
     for (int i = 0; i < 2; i++) x += draw_button(x, keys[i], labels[i], false) + gap;
+    char s[16];
+    time_t t = time(NULL);
+    struct tm *h = localtime(&t);
+    sprintf(s, "%02d:%02d", h->tm_hour, h->tm_min);
+    draw_text8(&screen, &font_small, 6, 192 - 20, s, ink());
 }
 
 static int draw_tab(int x, const char *name, bool active, int room)
@@ -243,19 +248,15 @@ static void draw_header(void)
     char s[16];
     // the tabs stop before the widest counter, so they do not change as it does
     sprintf(s, "%d/%d", n_games, n_games);
-    int end = 207 - text_width8(&font_small, s) - 3, x = 4;
+    int end = STRIP_X - 4 - text_width8(&font_small, s) - 3, x = 4;
     for (int i = 0; i < TABS; i++) {
         tab_x[i] = x;
         x += draw_tab(x, names[i], i == tab, end - x);
     }
     tab_x[TABS] = x;
-    time_t t = time(NULL);
-    struct tm *h = localtime(&t);
-    sprintf(s, "%02d:%02d", h->tm_hour, h->tm_min);
-    draw_text8(&screen, &font_small, 248 - text_width8(&font_small, s), 5, s, ink());
     if (n_order) {
         sprintf(s, "%d/%d", sel + 1, n_order);
-        draw_text8(&screen, &font_small, 207 - text_width8(&font_small, s), 5, s, soft());
+        draw_text8(&screen, &font_small, STRIP_X - 4 - text_width8(&font_small, s), 5, s, soft());
     }
 }
 
@@ -295,10 +296,10 @@ static bool recolor(int theme)
     return false;
 }
 
-// 3x5 pixel letters, one octal digit per row. Index 26 is '#', 27 is other scripts.
-static const u16 tiny[28] = {
+// 3x5 pixel letters, one octal digit per row: A to Z, then '*'.
+static const u16 tiny[LETTERS] = {
     025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227, 011152, 055655, 044447, 057755, 065555,
-    025552, 065644, 025573, 065655, 034216, 072222, 055557, 055552, 055775, 055255, 055222, 071247, 057575, 052725};
+    025552, 065644, 025573, 065655, 034216, 072222, 055557, 055552, 055775, 055255, 055222, 071247, 052725};
 
 static void draw_strip(void)
 {
@@ -308,21 +309,20 @@ static void draw_strip(void)
     Surface t = {px, STRIP_W, STRIP_H, STRIP_W};
     if (strip_changed || s_theme != th_gen || s_cur != cur) {
         strip_changed = false; s_theme = th_gen; s_cur = cur;
-        fill_rect(&t, 0, 0, STRIP_W, STRIP_H, paper());
+        fill_rect(&t, 0, 0, STRIP_W, STRIP_H, paper());   // the margins are header and footer
         u16 gray = blend(paper(), soft(), 11);
         for (int i = 0; i < n_letters; i++) {
-            int cy = (2 * i + 1) * STRIP_H / (2 * n_letters);
+            int y = i * CELL;
             bool on = i == cur;
-            if (on) fill_round_rect(&t, 0, cy - 3, STRIP_W, 7, 3, strong());
-            int g = i == 0 ? 26 : i == 27 ? 27 : i - 1;
+            if (on) fill_round_rect(&t, 0, y, STRIP_W, CELL, 3, strong());
             u16 color = on ? WHITE : letter_start[i] >= 0 ? ink() : gray;
             for (int r = 0; r < 5; r++)
                 for (int c = 0; c < 3; c++)
-                    if ((tiny[g] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, cy - 2 + r, 1, 1, color);
+                    if ((tiny[i] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, y + 1 + r, 1, 1, color);
         }
     }
     for (int y = 0; y < STRIP_H; y++)
-        memcpy(screen.px + (HEADER_H + y) * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
+        memcpy(screen.px + (STRIP_Y + y) * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
 }
 
 static void draw_list(void)
@@ -364,18 +364,17 @@ static void draw_list(void)
 // Header and footer are only drawn when what they show changes.
 static void draw_menu(int minute)
 {
-    static int h_sel, h_n, h_minute, h_theme, f_theme;
+    static int h_sel, h_n, f_minute, h_theme, f_theme;
     static int h_tab, f_emulator;
     stale = false;
     restyle = 1;
     draw_list();
-    if (redraw_all || h_sel != sel || h_n != n_order || h_tab != tab ||
-        h_minute != minute || recolor(h_theme)) {
+    if (redraw_all || h_sel != sel || h_n != n_order || h_tab != tab || recolor(h_theme)) {
         draw_header();
-        h_sel = sel; h_n = n_order; h_tab = tab; h_minute = minute; h_theme = th_gen;
+        h_sel = sel; h_n = n_order; h_tab = tab; h_theme = th_gen;
     }
-    if (redraw_all || f_emulator != emulator_selected() || recolor(f_theme)) {
-        draw_footer(); f_theme = th_gen; f_emulator = emulator_selected();
+    if (redraw_all || f_emulator != emulator_selected() || f_minute != minute || recolor(f_theme)) {
+        draw_footer(); f_theme = th_gen; f_emulator = emulator_selected(); f_minute = minute;
     }
     if (n_letters) draw_strip();   // last: it goes over the rows and the footer
     redraw_all = false;
@@ -510,7 +509,7 @@ int main(void)
 
         if (down & KEY_TOUCH) {
             touch_x = touch_px; touch_y = touch_y0 = touch_py;
-            on_strip = !notice[0] && n_letters && touch_x >= STRIP_X - 6 && touch_y >= HEADER_H;
+            on_strip = !notice[0] && n_letters && touch_x >= STRIP_X - 6;
             touched_list = !notice[0] && !on_strip && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
             caught = touched_list && vel;      // this touch only stops the list
             vel = 0;
@@ -547,7 +546,7 @@ int main(void)
                 if (rep & KEY_DOWN) sel++;
                 if (rep & KEY_UP) sel--;
                 if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
-                    int l = (touch_y - HEADER_H) * n_letters / STRIP_H;
+                    int l = (touch_y - STRIP_Y) / CELL;
                     sel = letter_target(l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l);
                 }
                 if (tab == TAB_EMULATORS) {     // no letters here: one by one
@@ -582,8 +581,8 @@ int main(void)
                 for (int i = 0; i < TABS; i++)
                     if (touch_x >= tab_x[i] && touch_x < tab_x[i + 1] && i != tab) { new_tab = i; break; }
             if (tap && !on_strip && touch_y0 >= 192 - FOOTER_H) {
-                if (touch_x < 128) play = true;
-                else fav_pressed = true;
+                if (touch_x >= 128) fav_pressed = true;
+                else if (touch_x >= 40) play = true;     // left of that is the clock
             }
             if (down & KEY_A) play = true;
             if (down & KEY_Y) fav_pressed = true;

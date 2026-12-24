@@ -49,20 +49,21 @@ static u16 base(u16 c)
     return c;
 }
 
-// Initial-letter group used by L/R: 0 = digits/symbols, 'a'..'z', 0xFFFF = other scripts.
-// Monotonic with the sort order, so each group is a contiguous run in the list.
+// Initial-letter group: 'a'..'z', or 0xFFFF for everything else (digits, symbols, other scripts).
+// The sort goes by group first, so each one is a contiguous run in the list.
 int library_initial(const Game *j)
 {
     if (j->system) return 0xFFFF; // after the DS games, outside the alphabet
     u16 c = base(j->title[0]);
-    if (c >= 'a' && c <= 'z') return c;
-    return c < 'a' ? 0 : 0xFFFF;
+    return c >= 'a' && c <= 'z' ? c : 0xFFFF;
 }
 
 static int compare(const void *a, const void *b)
 {
     const Game *x = *(Game **)a, *y = *(Game **)b;
     if (x->system != y->system) return x->system - y->system;
+    if (!x->system && library_initial(x) != library_initial(y))
+        return library_initial(x) - library_initial(y);
     // emulators of one console share the title: the name is in maker
     const u16 *p = x->system ? x->maker : x->title, *q = y->system ? y->maker : y->title;
     while (*p && base(*p) == base(*q)) p++, q++;
