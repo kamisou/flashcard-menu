@@ -17,7 +17,7 @@ Check the label and website of your card:
 | r4isdhc**.com**, 2014 and later | Yes. This is the variant Pico Loader (`DSTT`) and nds-miniboot (`r4isdhc`) target |
 | r4isdhc.com RTS (black), r4isdhc.hk 2020+, r4isdhc.com.cn | No. They need a different loader |
 
-For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS`. The card folders are the same in every language.
+For a Portuguese menu, build it with `./build.sh UI_LANG=pt`. The card folders are the same in every language.
 
 ## Rename your dumps
 
