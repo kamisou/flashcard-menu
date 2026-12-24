@@ -42,7 +42,7 @@ BUTTONS
    START     random game
    Touch also works: one tap selects, another one launches. Tap a tab at
    the top to change lists, or slide along the A-Z strip on the right edge
-   to jump to a letter. The heart tab lists your favorites.
+   to jump to a letter.
 
 LIMITS
    - To leave a retail game and return to the menu, turn the DS off and on.

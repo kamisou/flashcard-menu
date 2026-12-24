@@ -192,26 +192,30 @@ static void draw_footer(void)
     for (int i = 0; i < 3; i++) x += draw_button(x, keys[i], labels[i], false) + gap;
 }
 
-static int draw_tab(int x, const char *name, bool active)   // no name: the heart
+static int draw_tab(int x, const char *name, bool active, int room)
 {
-    int l = (name ? text_width8(&font_small, name) : 12) + 12;
+    u16 full[32], cut[32];
+    utf8_to_utf16(name, full, 32);
+    truncate_text(&font_small, full, room - 12, cut, 32);  // ends in an ellipsis if it does not fit
+    int l = text_width(&font_small, cut) + 12;
     if (active) fill_round_rect(&screen, x, 5, l, 17, 8, strong());
-    if (name) draw_text8(&screen, &font_small, x + 6, 5, name, active ? WHITE : soft());
-    else draw_mask(&screen, x + 6, 8, 12, 12, px_heart, active ? WHITE : soft());
+    draw_text(&screen, &font_small, x + 6, 5, cut, 0, active ? WHITE : soft());
     return l;
 }
 
 static void draw_header(void)
 {
     fill_rect(&screen, 0, 0, 256, HEADER_H, paper());
-    static const char *const names[TABS] = {S_ALL, NULL, S_EMULATORS};
-    int x = 4;
+    static const char *const names[TABS] = {S_ALL, S_FAVORITES, S_EMULATORS};
+    char s[16];
+    // the tabs stop before the widest counter, so they do not change as it does
+    sprintf(s, "%d/%d", n_games, n_games);
+    int end = 207 - text_width8(&font_small, s) - 3, x = 4;
     for (int i = 0; i < TABS; i++) {
         tab_x[i] = x;
-        x += draw_tab(x, names[i], i == tab);
+        x += draw_tab(x, names[i], i == tab, end - x);
     }
     tab_x[TABS] = x;
-    char s[16];
     time_t t = time(NULL);
     struct tm *h = localtime(&t);
     sprintf(s, "%02d:%02d", h->tm_hour, h->tm_min);
