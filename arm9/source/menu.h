@@ -70,6 +70,10 @@ void carousel_vblank(void);
 void carousel_title(const Game *j);
 void carousel_color(int *hue, int *sat);
 
+// ---------- screenshot.c ----------
+// bottom: what the bottom screen is showing; vram_bottom: where it is shown from.
+bool screenshot_save(const u16 *bottom, u16 *vram_bottom);
+
 // ---------- launch.c ----------
 typedef enum { LAUNCH_OK, LOADER_MISSING, ENCRYPTED, UNREADABLE, PATH_TOO_LONG } LaunchError;
 LaunchError launch_check(const Game *j);

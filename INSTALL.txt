@@ -42,7 +42,8 @@ BUTTONS
    START        random game      SELECT        rescan the card
    Touch also works: one tap selects, another one launches. Tap a tab at
    the top to change lists, or slide along the A-Z strip on the right edge
-   to jump to a letter.
+   to jump to a letter. Tap the clock to save a screenshot of both screens
+   in the "screenshots" folder.
 
 LIMITS
    - To leave a retail game and return to the menu, turn the DS off and on.

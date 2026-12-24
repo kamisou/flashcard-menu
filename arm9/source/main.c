@@ -504,7 +504,7 @@ int main(void)
         u32 down, rep, released, held;
         read_input(&down, &rep, &released, &held);
         int sel_antes = sel, scroll_max = n_order * ROW_H > AREA ? (n_order * ROW_H - AREA) << 4 : 0;
-        bool play = false, fav_pressed = false;
+        bool play = false, fav_pressed = false, shot = false;
         int new_tab = -1;
 
         if (down & KEY_TOUCH) {
@@ -582,7 +582,8 @@ int main(void)
                     if (touch_x >= tab_x[i] && touch_x < tab_x[i + 1] && i != tab) { new_tab = i; break; }
             if (tap && !on_strip && touch_y0 >= 192 - FOOTER_H) {
                 if (touch_x >= 128) fav_pressed = true;
-                else if (touch_x >= 40) play = true;     // left of that is the clock
+                else if (touch_x >= 40) play = true;
+                else shot = true;                        // the clock
             }
             if (down & KEY_A) play = true;
             if (down & KEY_Y) fav_pressed = true;
@@ -670,5 +671,7 @@ int main(void)
             dirty = n_games && stale; // finish changing colors
         }
         present();
+        if (shot)     // after present, so both screens are up to date
+            play_sound(screenshot_save(px_screen, vram_bottom) ? SFX_FAV_ON : SFX_BUMP);
     }
 }
