@@ -145,16 +145,17 @@ static bool covers_progress(int done, int total)
     return true;
 }
 
-// A-Z strip: always the same letters, grayed out when the list has no game with
-// them. It is off for the emulators: they are not alphabetical.
+// A-Z strip: only the letters the list has, at a fixed spacing and centered on
+// the screen. It is off for the emulators: they are not alphabetical.
 #define LETTERS 27      // 'a'..'z', then '*' for all that is not a latin letter
 #define STRIP_X 244
 #define STRIP_W 12
 #define CELL    7                  // height of each letter
-#define STRIP_H (LETTERS * CELL)   // the whole height of the screen, centered
+#define STRIP_H (LETTERS * CELL)   // the column it may take
 #define STRIP_Y ((192 - STRIP_H) / 2)
-static int letter_start[LETTERS];  // first entry of each letter in the list, -1 if none
-static int n_letters;              // LETTERS, or 0 for no strip
+static int letter_key[LETTERS];    // letters in the list, in order
+static int letter_start[LETTERS];  // first entry of each one
+static int n_letters;              // 0: no strip
 static bool strip_changed;
 
 static int letter_of(const Game *j)
@@ -168,20 +169,18 @@ static void build_letters(void)
     strip_changed = true;
     n_letters = 0;
     if (tab == TAB_EMULATORS) return;
-    n_letters = LETTERS;
-    for (int i = 0; i < LETTERS; i++) letter_start[i] = -1;
     for (int i = 0; i < n_order; i++) {
-        int l = letter_of(games[order[i]]);
-        if (letter_start[l] < 0) letter_start[l] = i;
+        int k = letter_of(games[order[i]]);
+        if (!n_letters || letter_key[n_letters - 1] != k) {
+            letter_key[n_letters] = k;
+            letter_start[n_letters++] = i;
+        }
     }
+    if (n_letters < 2) n_letters = 0;
 }
 
-// Entry to select for a touch on letter l: its own, else the next, else the last.
-static int letter_target(int l)
-{
-    for (int i = l; i < n_letters; i++) if (letter_start[i] >= 0) return letter_start[i];
-    return n_order - 1;
-}
+// Height of the first letter inside the column.
+static int letters_top(void) { return (STRIP_H - n_letters * CELL) / 2; }
 
 static void apply_filter(int keep)     // keep: index into games[] to stay selected
 {
@@ -310,15 +309,14 @@ static void draw_strip(void)
     if (strip_changed || s_theme != th_gen || s_cur != cur) {
         strip_changed = false; s_theme = th_gen; s_cur = cur;
         fill_rect(&t, 0, 0, STRIP_W, STRIP_H, paper());   // the margins are header and footer
-        u16 gray = blend(paper(), soft(), 11);
         for (int i = 0; i < n_letters; i++) {
-            int y = i * CELL;
-            bool on = i == cur;
+            int y = letters_top() + i * CELL, k = letter_key[i];
+            bool on = k == cur;
             if (on) fill_round_rect(&t, 0, y, STRIP_W, CELL, 3, strong());
-            u16 color = on ? WHITE : letter_start[i] >= 0 ? ink() : gray;
+            u16 color = on ? WHITE : soft();
             for (int r = 0; r < 5; r++)
                 for (int c = 0; c < 3; c++)
-                    if ((tiny[i] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, y + 1 + r, 1, 1, color);
+                    if ((tiny[k] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, y + 1 + r, 1, 1, color);
         }
     }
     for (int y = 0; y < STRIP_H; y++)
@@ -364,7 +362,7 @@ static void draw_list(void)
 // Header and footer are only drawn when what they show changes.
 static void draw_menu(int minute)
 {
-    static int h_sel, h_n, f_minute, h_theme, f_theme;
+    static int h_sel, h_n, f_minute, f_letters, h_theme, f_theme;
     static int h_tab, f_emulator;
     stale = false;
     restyle = 1;
@@ -373,8 +371,10 @@ static void draw_menu(int minute)
         draw_header();
         h_sel = sel; h_n = n_order; h_tab = tab; h_theme = th_gen;
     }
-    if (redraw_all || f_emulator != emulator_selected() || f_minute != minute || recolor(f_theme)) {
+    if (redraw_all || f_emulator != emulator_selected() || f_minute != minute ||
+        f_letters != n_letters || recolor(f_theme)) {
         draw_footer(); f_theme = th_gen; f_emulator = emulator_selected(); f_minute = minute;
+        f_letters = n_letters;
     }
     if (n_letters) draw_strip();   // last: it goes over the rows and the footer
     redraw_all = false;
@@ -546,8 +546,8 @@ int main(void)
                 if (rep & KEY_DOWN) sel++;
                 if (rep & KEY_UP) sel--;
                 if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
-                    int l = (touch_y - STRIP_Y) / CELL;
-                    sel = letter_target(l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l);
+                    int l = (touch_y - STRIP_Y - letters_top()) / CELL;
+                    sel = letter_start[l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l];
                 }
                 if (tab == TAB_EMULATORS) {     // no letters here: one by one
                     if (rep & KEY_RIGHT) sel++;
