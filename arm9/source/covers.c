@@ -1,11 +1,16 @@
-// Finds, decodes and scales the covers. The result is cached in /_menu/cache.
+// Finds, decodes and scales the covers. The results are packed in one file,
+// /_menu/cache/covers.bin, and the last ones used are also kept in memory.
 #include "menu.h"
 #include <dirent.h>
+#include <fat.h>
+#include <fcntl.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "pngle.h"
 #include "png.h"
@@ -26,9 +31,22 @@ static void jpeg_row(int y, int l, int a, const u8 *rgb);
 #include "stb_image.h"
 #pragma GCC diagnostic pop
 
-#define MAGIC 0x32504143 // "CAP2"
-typedef struct { u32 magic, size, data; u16 width, alt; u8 hue, sat, unused[2]; } CacheHeader;
-typedef struct { char *name; u32 exact, loose; } CoverFile;
+// The pack is a table of 32 KB followed by one 32 KB record per cover, so
+// cover number n starts at n * 32 KB. Entry 0 of the table holds the magic.
+#define PACK_FILE DIR_CACHE "/covers.bin"
+#define MAGIC 0x33504143 // "CAP3"
+#define RECORD (128 * 128 * 2)
+#define ENTRIES (RECORD / 32)
+#define RECENT 24        // covers kept in memory (32 KB each)
+typedef struct { u32 key, size, cluster, date; u16 width, alt; u8 hue, sat, unused[10]; } Entry;
+typedef struct { char *name; u32 exact, loose, key, size, cluster; } CoverFile;
+typedef struct { u32 key, used; CoverInfo info; u16 *px; } Recent;
+
+static Entry table[ENTRIES] ALIGN(32);
+static int pack = -1;
+static bool pack_writable;
+static Recent recent[RECENT];
+static u32 use_count;
 
 static CoverFile *cover_files;
 static int n_files, cap_files;
@@ -68,11 +86,41 @@ static int strip_extension(const char *n)
     return p ? p - n : (int)strlen(n);
 }
 
+static bool write_at(u32 offset, const void *data, u32 bytes)
+{
+    return lseek(pack, offset, SEEK_SET) == (off_t)offset && write(pack, data, bytes) == (ssize_t)bytes;
+}
+
+static void pack_open(void)
+{
+    if (pack >= 0) close(pack);
+    pack_writable = true;
+    pack = open(PACK_FILE, O_RDWR | O_CREAT, 0666);
+    memset(table, 0, sizeof table);
+    if (pack < 0) return;
+    if (read(pack, table, sizeof table) == sizeof table && table[0].key == MAGIC) return;
+    memset(table, 0, sizeof table);
+    table[0].key = MAGIC;
+    if (!write_at(0, table, sizeof table) || fsync(pack)) { close(pack); pack = -1; }
+}
+
+// Read only from here on: allows the lookup cache, which makes seeking cheap.
+static void pack_seal(void)
+{
+    if (pack < 0) return;
+    close(pack);
+    pack_writable = false;
+    pack = open(PACK_FILE, O_RDONLY);
+    if (pack >= 0) fatInitLookupCache(pack, 8192); // optional, failure only costs speed
+}
+
 void covers_index(void)
 {
     for (int i = 0; i < n_files; i++) free(cover_files[i].name);
     n_files = 0;
+    for (int i = 0; i < RECENT; i++) recent[i].key = 0;
     mkdir(DIR_COVERS, 0777);
+    pack_open();
     DIR *d = opendir(DIR_COVERS);
     if (!d) return;
     struct dirent *e;
@@ -87,14 +135,17 @@ void covers_index(void)
             cap_files += 64;
         }
         int n = strip_extension(e->d_name);
-        CoverFile a = {strdup(e->d_name), hash_lower(e->d_name, n), hash_loose(e->d_name, n)};
+        // readdir already knows size and first cluster: no stat() needed later
+        CoverFile a = {strdup(e->d_name), hash_lower(e->d_name, n), hash_loose(e->d_name, n),
+                       hash_string(e->d_name), ((struct libnds_dirent *)e)->file_size, e->d_ino};
         if (!a.name) break;
+        if (!a.key) a.key = 1; // 0 marks a free slot
         cover_files[n_files++] = a;
     }
     closedir(d);
 }
 
-static const char *find_cover(const Game *j)
+static const CoverFile *find_cover(const Game *j)
 {
     const char *b = strrchr(j->path, '/');
     b = b ? b + 1 : j->path;
@@ -106,14 +157,14 @@ static const char *find_cover(const Game *j)
     int k = 0;
     for (; j->title[k] && k < 63; k++) t[k] = j->title[k] < 0x80 ? j->title[k] : ' ';
     title = hash_loose(t, k);
-    const char *best = NULL;
+    const CoverFile *best = NULL;
     int score = 0;
     for (int i = 0; i < n_files; i++) {
         int v = cover_files[i].exact == name || cover_files[i].exact == ext_name ? 4
               : code && cover_files[i].exact == code ? 3
               : slack && cover_files[i].loose == slack ? 2
               : title && cover_files[i].loose == title ? 1 : 0;
-        if (v > score) { score = v; best = cover_files[i].name; }
+        if (v > score) { score = v; best = &cover_files[i]; }
     }
     return best;
 }
@@ -312,63 +363,133 @@ static void placeholder(const Game *j, u16 *px, CoverInfo *info, const char *not
     round_corners(px, COVER_W, COVER_H);
 }
 
-void cover_load(const Game *j, u16 *px, CoverInfo *info)
+static void cover_path(const CoverFile *c, char *path, int size)
 {
-    const char *name = find_cover(j);
-    if (!name) {
-        info->state = COVER_MISSING;
-        placeholder(j, px, info, NULL);
-        return;
-    }
-    char *file_path = malloc(600), cache[48];
-    struct stat st = {0};
-    if (!file_path) { info->state = COVER_BAD; placeholder(j, px, info, NULL); return; }
-    snprintf(file_path, 600, DIR_COVERS "/%s", name);
-    snprintf(cache, sizeof cache, DIR_CACHE "/%08lx.cap", (unsigned long)hash_string(name));
-    stat(file_path, &st);
-    CacheHeader c;
-    bool ok = false;
-    FILE *f = fopen(cache, "rb");
-    if (f) {
-        setvbuf(f, NULL, _IONBF, 0);
-        ok = fread(&c, sizeof c, 1, f) == 1 && c.magic == MAGIC && c.size == (u32)st.st_size &&
-             c.data == (u32)st.st_mtime && c.width <= 128 && c.alt <= 128 &&
-             fread(px, 1, 128 * 128 * 2, f) == 128 * 128 * 2;
-        fclose(f);
-        if (ok) { info->width = c.width; info->alt = c.alt; info->hue = c.hue; info->sat = c.sat; }
-    }
-    if (!ok && (ok = decode(file_path, px, info)) && (f = fopen(cache, "wb"))) {
-        c = (CacheHeader){MAGIC, st.st_size, st.st_mtime, info->width, info->alt, info->hue, info->sat, {0}};
-        bool written = fwrite(&c, sizeof c, 1, f) == 1 && fwrite(px, 1, 128 * 128 * 2, f) == 128 * 128 * 2;
-        if (fclose(f) || !written) remove(cache);
-    }
-    free(file_path);
-    info->state = ok ? COVER_OK : COVER_BAD;
-    if (!ok) placeholder(j, px, info, S_COVER_BAD);
+    snprintf(path, size, DIR_COVERS "/%s", c->name);
 }
 
-// Converts at once the covers that are not cached yet.
-void covers_prepare(bool (*progress)(int done, int total))
+static u32 cover_date(const CoverFile *c)
 {
-    u32 *ready_hashes = malloc((MAX_GAMES + 1) * 4);
-    int *missing = malloc(MAX_GAMES * sizeof *missing), np = 0, nf = 0;
-    u16 *px = malloc(128 * 128 * 2);
-    if (ready_hashes && missing && px) {
-        DIR *d = opendir(DIR_CACHE);
-        struct dirent *e;
-        while (d && np < MAX_GAMES && (e = readdir(d)))
-            if (strlen(e->d_name) == 12) ready_hashes[np++] = strtoul(e->d_name, NULL, 16);
-        if (d) closedir(d);
-        for (int i = 0; i < n_games; i++) {
-            const char *name = find_cover(games[i]);
-            if (!name) continue;
-            u32 h = hash_string(name);
-            bool has = false;
-            for (int k = 0; k < np && !has; k++) has = ready_hashes[k] == h;
-            if (!has) missing[nf++] = i;
-        }
-        CoverInfo info;
-        for (int i = 0; i < nf && progress(i, nf); i++) cover_load(games[missing[i]], px, &info);
+    char path[300];
+    struct stat st = {0};
+    cover_path(c, path, sizeof path);
+    stat(path, &st); // walks the folder: far too slow to do while browsing
+    return st.st_mtime;
+}
+
+static int find_entry(u32 key)
+{
+    for (int i = 1; i <= MAX_GAMES; i++)
+        if (table[i].key == key) return i;
+    return 0;
+}
+
+static bool up_to_date(int n, const CoverFile *c)
+{
+    return n && table[n].size == c->size && table[n].cluster == c->cluster;
+}
+
+static bool pack_read(const CoverFile *c, u16 *px, CoverInfo *info)
+{
+    int n = find_entry(c->key);
+    if (pack < 0 || !up_to_date(n, c)) return false;
+    off_t at = (off_t)n * RECORD;
+    if (lseek(pack, at, SEEK_SET) != at || read(pack, px, RECORD) != RECORD) return false;
+    info->width = table[n].width;
+    info->alt = table[n].alt;
+    info->hue = table[n].hue;
+    info->sat = table[n].sat;
+    return true;
+}
+
+// Decodes the cover and stores it in the pack.
+static bool convert(const CoverFile *c, u16 *px, CoverInfo *info)
+{
+    char path[300];
+    cover_path(c, path, sizeof path);
+    if (!decode(path, px, info)) return false;
+    if (pack < 0 || !pack_writable) return true;
+    int n = find_entry(c->key);
+    if (!n) n = find_entry(0);
+    if (!n || !write_at((u32)n * RECORD, px, RECORD)) return true;
+    table[n] = (Entry){c->key, c->size, c->cluster, cover_date(c), info->width, info->alt, info->hue, info->sat, {0}};
+    write_at(n * sizeof *table, &table[n], sizeof *table);
+    fsync(pack);
+    return true;
+}
+
+static void remember(u32 key, const u16 *px, const CoverInfo *info)
+{
+    Recent *r = &recent[0];
+    for (int i = 1; i < RECENT && r->key; i++)
+        if (!recent[i].key || recent[i].used < r->used) r = &recent[i];
+    if (!r->px) r->px = memalign(32, RECORD);
+    if (!r->px) return;
+    memcpy(r->px, px, RECORD);
+    r->key = key;
+    r->used = ++use_count;
+    r->info = *info;
+}
+
+bool cover_load(const Game *j, u16 *px, CoverInfo *info, bool may_read)
+{
+    const CoverFile *c = find_cover(j);
+    if (!c) {
+        info->state = COVER_MISSING;
+        placeholder(j, px, info, NULL);
+        return true;
     }
-    free(ready_hashes); free(missing); free(px);
+    for (int i = 0; i < RECENT; i++)
+        if (recent[i].key == c->key) {
+            memcpy(px, recent[i].px, RECORD);
+            *info = recent[i].info;
+            recent[i].used = ++use_count;
+            return true;
+        }
+    if (!may_read) return false;
+    if (pack_read(c, px, info) || convert(c, px, info)) {
+        info->state = COVER_OK;
+        remember(c->key, px, info);
+    } else {
+        info->state = COVER_BAD;
+        placeholder(j, px, info, S_COVER_BAD);
+    }
+    return true;
+}
+
+// Converts at once the covers that are not in the pack yet.
+void covers_prepare(bool (*progress)(int done, int total), bool verify)
+{
+    // free the slots of covers that were removed from the card
+    for (int n = 1; n <= MAX_GAMES; n++) {
+        bool found = !table[n].key;
+        for (int i = 0; i < n_files && !found; i++) found = cover_files[i].key == table[n].key;
+        if (!found) {
+            table[n].key = 0;
+            if (pack >= 0) write_at(n * sizeof *table, &table[n], sizeof *table);
+        }
+    }
+    int *missing = malloc(MAX_GAMES * sizeof *missing), nf = 0;
+    u16 *px = memalign(32, RECORD);
+    bool stopped = !missing || !px;
+    for (int i = 0; !stopped && i < n_games; i++) {
+        const CoverFile *c = find_cover(games[i]);
+        if (!c) continue;
+        int n = find_entry(c->key);
+        if (up_to_date(n, c)) {
+            if (!verify) continue;
+            if (!progress(i, n_games)) { stopped = true; break; }
+            if (table[n].date == cover_date(c)) continue;
+            table[n].size = 0; // replaced in place: convert again
+        }
+        missing[nf++] = i;
+    }
+    CoverInfo info;
+    for (int i = 0; !stopped && i < nf; i++) {
+        if (!progress(i, nf)) { stopped = true; break; }
+        const CoverFile *c = find_cover(games[missing[i]]);
+        if (!up_to_date(find_entry(c->key), c)) convert(c, px, &info); // games may share a cover
+    }
+    free(missing); free(px);
+    if (!stopped) pack_seal(); // otherwise stays writable, to convert while browsing
 }

@@ -35,9 +35,11 @@ u32  hash_string(const char *s);
 typedef enum { COVER_OK, COVER_MISSING, COVER_BAD } CoverState;
 typedef struct { u16 width, alt; u8 hue, sat; CoverState state; } CoverInfo;
 void covers_index(void);
-void covers_prepare(bool (*progress)(int done, int total));
+// verify: also compare the date of every cover (slow, used on rescan).
+void covers_prepare(bool (*progress)(int done, int total), bool verify);
 // Fills px (128x128 RGB555 + alpha bit). Draws a placeholder if there is no cover.
-void cover_load(const Game *j, u16 *px, CoverInfo *info);
+// Without may_read, returns false instead of reading a cover from the card.
+bool cover_load(const Game *j, u16 *px, CoverInfo *info, bool may_read);
 
 // ---------- draw.arm.c (screens in memory, RGB555) ----------
 typedef struct { u16 *px; int width, alt, stride; } Surface;
