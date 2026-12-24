@@ -1,0 +1,42 @@
+COVER ART MENU FOR R4 (r4isdhc.com, 2014 and later)
+
+BEFORE YOU START
+Back up everything on the SD card. Above all, keep the original R4.dat file.
+The card must be formatted as FAT32 (not exFAT).
+
+1. TEST WITHOUT REPLACING ANYTHING
+   Copy everything in "sd-card" to the root of the card, EXCEPT r4.dat.
+   Turn on the DS, open the current R4 menu and launch BOOT.NDS.
+
+2. MAKE THE MENU OPEN BY ITSELF
+   If step 1 worked, also copy r4.dat, replacing the original one.
+   To get the old menu back, restore the R4.dat you saved.
+
+GAMES
+   Put your .nds files in the "games" folder (up to 600). The save file stays
+   next to the game, with the same name and a .sav extension.
+
+COVERS
+   Put .png, .jpg or .bmp images in the "covers" folder. Two names work:
+     - the same as the game:  Mario Kart DS.nds  ->  Mario Kart DS.png
+     - the game code:         AMCE.png  (how GameTDB names them)
+   Parts such as "(USA)" are ignored. .webp images do not open.
+   The menu prepares new covers once and opens quickly afterwards.
+
+BUTTONS
+   D-pad     choose              L / R    jump 4
+   A         play                Y        toggle favorite
+   X         all / favorites     SELECT   rescan the card
+   Touch also works: one tap selects, another one launches.
+
+LIMITS
+   - To leave a retail game and return to the menu, turn the DS off and on.
+   - If "This dump is encrypted" appears, the game needs your DS ARM7 BIOS at
+     _pico/biosnds7.rom, or a dump with a decrypted secure area.
+   - Use only on r4isdhc.com cards from 2014 on. On another R4 the wrong
+     loader can damage the card.
+
+CREDITS
+   Games are started by Pico Loader 1.7.1, by the LNH team. r4.dat is
+   nds-miniboot, by Adrian Siekierka. Nunito font. Images are read with
+   stb_image, pngle and miniz. Licenses: see THIRD_PARTY_NOTICES.md.

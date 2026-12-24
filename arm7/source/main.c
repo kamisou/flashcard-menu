@@ -1,18 +1,18 @@
-// ARM7: entrada, relogio e a passagem de controle para o Pico Loader.
+// ARM7: input, clock and handing control over to Pico Loader.
 #include <nds.h>
 
-static volatile bool abrir_jogo = false;
+static volatile bool launch_requested = false;
 
-static void ao_vblank(void)
+static void on_vblank(void)
 {
     inputGetAndSend();
 }
 
-static void ao_receber(u32 valor, void *dados)
+static void on_receive(u32 value, void *data)
 {
-    (void)dados;
-    if (valor == 1)
-        abrir_jogo = true;
+    (void)data;
+    if (value == 1)
+        launch_requested = true;
 }
 
 int main(void)
@@ -24,11 +24,11 @@ int main(void)
     fifoInit();
     installSystemFIFO();
     initClockIRQTimer(0);
-    fifoSetValue32Handler(FIFO_USER_01, ao_receber, NULL);
-    irqSet(IRQ_VBLANK, ao_vblank);
+    fifoSetValue32Handler(FIFO_USER_01, on_receive, NULL);
+    irqSet(IRQ_VBLANK, on_vblank);
     irqEnable(IRQ_VBLANK);
 
-    while (!abrir_jogo)
+    while (!launch_requested)
         swiWaitForVBlank();
 
     REG_IME = 0;
@@ -37,8 +37,8 @@ int main(void)
     REG_SOUNDCNT = 0;
     for (int i = 0; i < 4; i++)
         TIMER_CR(i) = 0;
-    // O ARM9 ja colocou o picoLoader7 na VRAM C/D, visivel aqui em 0x06000000.
-    // A primeira palavra e o ponto de entrada.
+    // The ARM9 already put picoLoader7 in VRAM C/D, visible here at 0x06000000.
+    // The first word is the entry point.
     (*(void (**)(void))0x06000000)();
     while (1);
 }

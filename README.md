@@ -1,36 +1,51 @@
-# Menu com capas para R4
+<img src="docs/icon.png" width="96" alt="Project icon">
 
-Menu de jogos para Nintendo DS, feito para o flashcard R4 SDHC Gold Pro (r4isdhc.com, 2014 em diante). As capas passam em carrossel na tela de cima e a lista, tocável, fica na de baixo.
+# Cover art menu for R4
 
-![Prévia com jogos fictícios](docs/previa.png)
+A Nintendo DS game menu for the R4 SDHC Gold Pro flashcard (r4isdhc.com, 2014 and later). Covers scroll in a carousel on the top screen and a touch list sits on the bottom one.
 
-**Estado:** testado só no emulador melonDS, com um programa de teste. Falta testar no cartão, com jogos comerciais e com o `r4.dat`.
+![Preview of the Portuguese build with made-up games](docs/preview.png)
 
-## Instalar
+**Status:** tested on the melonDS emulator and on a DS Lite with an R4 flashcard. The English build and the renamed card folders are newer than that test. License: [MIT](LICENSE).
 
-Siga o [INSTALAR.txt](INSTALAR.txt). Os arquivos prontos estão em `cartao-sd/`. Não use em outro modelo de R4: o motor errado pode danificar o cartão.
+## Install
 
-## Compilar
+Follow [INSTALL.txt](INSTALL.txt). The ready-to-copy files are in `sd-card/` (English). Do not use them on another R4 model: the wrong loader can damage the card.
 
-Precisa só do Docker. O resultado é `BOOT.nds`; copie para o cartão como `BOOT.NDS`.
+Check the label and website of your card:
+
+| Card | Use this package? |
+| --- | --- |
+| r4isdhc**.com**, 2014 and later | Yes. This is the variant Pico Loader (`DSTT`) and nds-miniboot (`r4isdhc`) target |
+| r4isdhc.com RTS (black), r4isdhc.hk 2020+, r4isdhc.com.cn | No. They need a different loader |
+
+For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS` and name the cover folder `capas` instead of `covers`.
+
+## Build
+
+Only Docker is needed. The output is `BOOT.nds`; copy it to the card as `BOOT.NDS`.
 
 ```sh
-./compilar.sh
+./build.sh              # English
+./build.sh UI_LANG=pt   # Portuguese
 ```
 
-Para refazer fontes, texturas e ícone (Python com Pillow): `python3 tools/gera_recursos.py tools/Nunito.ttf`
+Each file in `lang/` holds the strings of one language, including the banner title and the cover folder. To add a language, copy `lang/en.h` to `lang/xx.h`, translate it and run `./build.sh UI_LANG=xx`. The fonts cover Latin characters only.
 
-## Código
+To regenerate fonts and textures (Python with Pillow): `python3 tools/gen_assets.py tools/Nunito.ttf`. For the icon: `python3 tools/gen_icon.py`.
 
-| Arquivo | Função |
+## Code
+
+| File | Role |
 | --- | --- |
-| `arm9/source/main.c` | Lista, botões, toque e mensagens |
-| `arm9/source/vitrine.c` | Carrossel 3D |
-| `arm9/source/biblioteca.c` | Busca dos jogos, índice e favoritos |
-| `arm9/source/capas.c`, `png.arm.c` | Leitura, redução e cache das capas |
-| `arm9/source/abrir.c` | Passagem do jogo ao Pico Loader |
-| `arm7/source/main.c` | Entrada, relógio e partida no ARM7 |
+| `arm9/source/main.c` | List, buttons, touch and messages |
+| `arm9/source/carousel.c` | 3D carousel |
+| `arm9/source/library.c` | Game search, index and favorites |
+| `arm9/source/covers.c`, `png.arm.c` | Cover reading, scaling and cache |
+| `arm9/source/draw.arm.c` | 2D drawing |
+| `arm9/source/launch.c` | Hand-off to Pico Loader |
+| `arm7/source/main.c` | Input, clock and ARM7 start |
 
-## Créditos
+## License and credits
 
-[Pico Loader](https://github.com/LNH-team/pico-loader) 1.7.1 (inicia os jogos), [nds-miniboot](https://github.com/asiekierka/nds-miniboot) (`r4.dat`), [BlocksDS](https://blocksds.skylyrac.net), stb_image (alterado), pngle, miniz e a fonte Nunito. Licenças em `licencas/`.
+The code written for this project is under the [MIT license](LICENSE). Third-party components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). If you redistribute the binaries, include `LICENSE`, that file and `licenses/`.

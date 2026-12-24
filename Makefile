@@ -11,10 +11,16 @@ WONDERFUL_TOOLCHAIN	?= /opt/wonderful
 
 NAME		?= BOOT
 
-GAME_TITLE	?= Meus Jogos
-GAME_SUBTITLE	?= Menu com capas
-GAME_AUTHOR	?= feito para R4
-GAME_ICON	?= icone.bmp
+# Menu language: the name of a file in lang/ (make UI_LANG=pt)
+UI_LANG		?= en
+ifeq ($(wildcard lang/$(UI_LANG).h),)
+$(error Unknown language "$(UI_LANG)": no such file in lang/)
+endif
+lang_text	= $(shell sed -n 's/^\#define $(1) *"\(.*\)"/\1/p' lang/$(UI_LANG).h)
+GAME_TITLE	?= $(call lang_text,S_BANNER_TITLE)
+GAME_SUBTITLE	?= $(call lang_text,S_BANNER_SUBTITLE)
+GAME_AUTHOR	?= $(call lang_text,S_BANNER_AUTHOR)
+GAME_ICON	?= icon.bmp
 
 # A compile_commands.json file is created if this is set to 1
 COMPDB		?= 0
@@ -67,7 +73,7 @@ clean:
 	$(V)$(RM) $(ROM) build $(SDIMAGE) compile_commands.json
 
 arm9:
-	$(V)+$(MAKE) -f Makefile.arm9 COMPDB=$(COMPDB) --no-print-directory
+	$(V)+$(MAKE) -f Makefile.arm9 UI_LANG=$(UI_LANG) COMPDB=$(COMPDB) --no-print-directory
 
 arm7:
 	$(V)+$(MAKE) -f Makefile.arm7 COMPDB=$(COMPDB) --no-print-directory
@@ -100,7 +106,7 @@ endif
 $(ROM): arm9 arm7
 	@echo "  NDSTOOL $@"
 	$(V)$(BLOCKSDS)/tools/ndstool/ndstool -c $@ \
-		-7 build/arm7.elf -9 build/arm9.elf \
+		-7 build/arm7.elf -9 build/arm9-$(UI_LANG).elf \
 		-b $(GAME_ICON) "$(GAME_FULL_TITLE)" \
 		$(NDSTOOL_ARGS)
 
