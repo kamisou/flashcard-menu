@@ -44,7 +44,7 @@ Only Docker is needed. The output is `BOOT.nds`; copy it to the card as `BOOT.ND
 
 Each file in `lang/` holds the strings of one language, including the banner title. To add a language, copy `lang/en.h` to `lang/xx.h`, translate it and run `./build.sh UI_LANG=xx`. The fonts cover Latin, kana and common kanji (JIS level 1, medium font only).
 
-To regenerate fonts and textures (Python with Pillow): `python3 tools/gen_assets.py tools/Nunito.ttf NotoSansJP-VF.ttf` (the second font is optional and adds Japanese). For the icon: `python3 tools/gen_icon.py`.
+To regenerate fonts and textures (Python with Pillow): `python3 tools/gen_assets.py tools/Nunito.ttf NotoSansJP-VF.ttf` (the second font is optional and adds Japanese).
 
 ## Code
 

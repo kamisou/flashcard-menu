@@ -20,7 +20,7 @@ lang_text	= $(shell sed -n 's/^\#define $(1) *"\(.*\)"/\1/p' lang/$(UI_LANG).h)
 GAME_TITLE	?= $(call lang_text,S_BANNER_TITLE)
 GAME_SUBTITLE	?= $(call lang_text,S_BANNER_SUBTITLE)
 GAME_AUTHOR	?= $(call lang_text,S_BANNER_AUTHOR)
-GAME_ICON	?= icon.bmp
+GAME_ICON	?= $(BLOCKSDS)/sys/icon.bmp
 
 # A compile_commands.json file is created if this is set to 1
 COMPDB		?= 0
