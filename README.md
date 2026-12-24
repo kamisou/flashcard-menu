@@ -19,6 +19,10 @@ Check the label and website of your card:
 
 For a Portuguese menu, build it with `./build.sh UI_LANG=pt`. The card folders are the same in every language.
 
+## Emulators
+
+Put each emulator (`.nds`, not included) in `emu/nes`, `emu/gb` (Game Boy, Color and Super Game Boy) or `emu/gba`. The "Emulators" tab shows it with its own icon; the ROM is chosen inside the emulator.
+
 ## Rename your dumps
 
 `tools/rename_games.py` (Python 3, no extra packages) renames games to `Title (Region).nds`, using the data inside each file. The save and the matching cover follow. Without `--apply` it only shows the plan.

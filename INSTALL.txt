@@ -19,6 +19,15 @@ GAMES
    Put your .nds files in the "games" folder (up to 600). The save file stays
    next to the game, with the same name and a .sav extension.
 
+EMULATORS
+   Put each emulator (.nds) in the folder of its console:
+     emu/nes   NES
+     emu/gb    Game Boy, Game Boy Color and Super Game Boy
+     emu/gba   Game Boy Advance
+   They show up in the "Emulators" tab. Choosing the game is done inside the
+   emulator, so ROMs and saves can stay in the same folder. Emulators are not
+   included.
+
 COVERS
    Put .png, .jpg or .bmp images in the "covers" folder. Two names work:
      - the same as the game:  Mario Kart DS.nds  ->  Mario Kart DS.png
@@ -29,11 +38,11 @@ COVERS
 BUTTONS
    D-pad     choose              L / R    previous / next letter
    A         play                Y        toggle favorite
-   X         all / fav. / recent SELECT   rescan the card
+   X         all / fav. / emulators SELECT   rescan the card
    START     random game
    Touch also works: one tap selects, another one launches. Tap a tab at
    the top to change lists, or slide along the A-Z strip on the right edge
-   to jump to a letter. "Recent" lists the games you started, newest first.
+   to jump to a letter. The heart tab lists your favorites.
 
 LIMITS
    - To leave a retail game and return to the menu, turn the DS off and on.

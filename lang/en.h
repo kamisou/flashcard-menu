@@ -19,14 +19,17 @@
 // Tabs and footer
 #define S_ALL               "All"
 #define S_FAVORITES           "Favorites"
-#define S_RECENT              "Recent"
+#define S_EMULATORS          "Emulators"
 #define S_PLAY               "Play"
+#define S_OPEN               "Open"
 #define S_FAVORITE            "Favorite"
 #define S_FILTER             "Filter"
 #define S_NO_FAVORITES       "No favorites yet"
 #define S_NO_FAVORITES_HINT  "Press Y on a game to add it."
-#define S_NO_RECENT          "Nothing played yet"
-#define S_NO_RECENT_HINT     "Games you start will show up here."
+#define S_NO_GAMES           "No DS games yet"
+#define S_NO_GAMES_HINT      "Put .nds files in the games folder."
+#define S_NO_EMULATORS       "No emulators yet"
+#define S_NO_EMULATORS_HINT  "Use /emu/nes, /emu/gb or /emu/gba."
 
 // Message box
 #define S_BUTTONS_CONTINUE    "B  Back      A  Open anyway"

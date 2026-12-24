@@ -9,6 +9,9 @@
 #define DIR_PICO   "/_pico"
 #define MAX_GAMES    600
 
+// Emulators live in /emu/<folder>/; 0 is a DS game.
+enum { SYS_DS, SYS_NES, SYS_GB, SYS_GBA, SYSTEMS };
+
 // ---------- library.c ----------
 typedef struct {
     char *path;        // UTF-8, from the card root
@@ -16,18 +19,17 @@ typedef struct {
     u16  maker[40];
     char code[5];
     bool favorite, has_icon;
-    u32  played;         // launch sequence number, 0 = never (not part of the index)
+    u8   system;         // SYS_*; an emulator has the console as title and itself as maker
     u16  palette[16];
     u8   icon[512];      // 32x32, 4 bpp, 8x8 blocks
 } Game;
 
-extern Game **games;      // sorted by title
+extern Game **games;      // DS games by title, then emulators by console
 extern int n_games;
 void library_load(bool rescan, void (*progress)(int found));
 void library_save_favorites(void);
 void library_save_last(const char *path);
 int library_initial(const Game *j);
-void library_mark_played(Game *j);
 bool library_read_last(char *dest, int size);
 int  utf8_to_utf16(const char *s, u16 *d, int max);
 u32  hash_string(const char *s);

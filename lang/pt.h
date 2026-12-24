@@ -19,14 +19,17 @@
 // Tabs and footer
 #define S_ALL               "Todos"
 #define S_FAVORITES           "Favoritos"
-#define S_RECENT              "Recentes"
+#define S_EMULATORS          "Emuladores"
 #define S_PLAY               "Jogar"
+#define S_OPEN               "Abrir"
 #define S_FAVORITE            "Favorito"
 #define S_FILTER             "Filtrar"
 #define S_NO_FAVORITES       "Nenhum favorito ainda"
 #define S_NO_FAVORITES_HINT  "Aperte Y em um jogo para marcar."
-#define S_NO_RECENT          "Nada jogado ainda"
-#define S_NO_RECENT_HINT     "Os jogos que você abrir aparecem aqui."
+#define S_NO_GAMES           "Nenhum jogo de DS"
+#define S_NO_GAMES_HINT      "Coloque os .nds na pasta games."
+#define S_NO_EMULATORS       "Nenhum emulador ainda"
+#define S_NO_EMULATORS_HINT  "Use /emu/nes, /emu/gb ou /emu/gba."
 
 // Message box
 #define S_BUTTONS_CONTINUE    "B  Voltar      A  Abrir mesmo assim"

@@ -19,7 +19,7 @@ static bool upload_bottom;
 
 static int *order, n_order;        // indices into games[] for the current filter
 static int sel, pos, scroll;      // pos in 1/256 of a game, scroll in 1/16 of a pixel
-enum { TAB_ALL, TAB_FAVORITES, TAB_RECENT, TABS };
+enum { TAB_ALL, TAB_FAVORITES, TAB_EMULATORS, TABS };
 static int tab;                    // which list is shown
 static bool follow_selection = true;
 static const char *notice[4];       // message box open if notice[0]
@@ -122,14 +122,8 @@ static bool covers_progress(int done, int total)
     return true;
 }
 
-static int by_recent(const void *a, const void *b)     // most recently played first
-{
-    u32 x = games[*(const int *)a]->played, y = games[*(const int *)b]->played;
-    return x < y ? 1 : x > y ? -1 : 0;
-}
-
-// First entry of each initial letter in the list, for the A-Z strip. Only the
-// alphabetical lists have contiguous letters, so the strip is off for Recent.
+// First entry of each initial letter in the list, for the A-Z strip. The strip
+// is off for the emulators: there are only a few and they are not alphabetical.
 #define MAX_GROUPS 28
 #define STRIP_X 244
 #define STRIP_W 12
@@ -138,7 +132,7 @@ static int grp_key[MAX_GROUPS], grp_start[MAX_GROUPS], n_grp;
 static void build_groups(void)
 {
     n_grp = 0;
-    if (tab == TAB_RECENT) return;
+    if (tab == TAB_EMULATORS) return;
     for (int i = 0; i < n_order; i++) {
         int k = library_initial(games[order[i]]);
         if (!n_grp || grp_key[n_grp - 1] != k) {
@@ -162,10 +156,10 @@ static void apply_filter(int keep)     // keep: index into games[] to stay selec
     sel = 0;
     for (int i = 0; i < n_games; i++) {
         if (tab == TAB_FAVORITES && !games[i]->favorite) continue;
-        if (tab == TAB_RECENT && !games[i]->played) continue;
+        if (tab == TAB_ALL && games[i]->system) continue;
+        if (tab == TAB_EMULATORS && !games[i]->system) continue;
         order[n_order++] = i;
     }
-    if (tab == TAB_RECENT) qsort(order, n_order, sizeof *order, by_recent);
     for (int i = 0; i < n_order; i++) if (order[i] == keep) sel = i;
     build_groups();
     pos = sel << 8;
@@ -185,11 +179,12 @@ static int draw_button(int x, const char *key, const char *name, bool measure_on
     return lt + 4 + ln;
 }
 
-static const char *const labels[3] = {S_PLAY, S_FAVORITE, S_FILTER};
-static const char *const keys[3] = {"A", "Y", "X"};
+static bool emulator_selected(void) { return n_order && games[order[sel]]->system; }
 
 static void draw_footer(void)
 {
+    const char *const labels[3] = {emulator_selected() ? S_OPEN : S_PLAY, S_FAVORITE, S_FILTER};
+    static const char *const keys[3] = {"A", "Y", "X"};
     fill_rect(&screen, 0, 192 - FOOTER_H, 256, FOOTER_H, paper());
     int total = 0;
     for (int i = 0; i < 3; i++) total += draw_button(0, keys[i], labels[i], true);
@@ -197,18 +192,19 @@ static void draw_footer(void)
     for (int i = 0; i < 3; i++) x += draw_button(x, keys[i], labels[i], false) + gap;
 }
 
-static int draw_tab(int x, const char *name, bool active)
+static int draw_tab(int x, const char *name, bool active)   // no name: the heart
 {
-    int l = text_width8(&font_small, name) + 12;
+    int l = (name ? text_width8(&font_small, name) : 12) + 12;
     if (active) fill_round_rect(&screen, x, 5, l, 17, 8, strong());
-    draw_text8(&screen, &font_small, x + 6, 5, name, active ? WHITE : soft());
+    if (name) draw_text8(&screen, &font_small, x + 6, 5, name, active ? WHITE : soft());
+    else draw_mask(&screen, x + 6, 8, 12, 12, px_heart, active ? WHITE : soft());
     return l;
 }
 
 static void draw_header(void)
 {
     fill_rect(&screen, 0, 0, 256, HEADER_H, paper());
-    static const char *const names[TABS] = {S_ALL, S_FAVORITES, S_RECENT};
+    static const char *const names[TABS] = {S_ALL, NULL, S_EMULATORS};
     int x = 4;
     for (int i = 0; i < TABS; i++) {
         tab_x[i] = x;
@@ -318,9 +314,11 @@ static void draw_list(void)
         int y = r * (AREA - alt) / (total - AREA);
         fill_round_rect(&area, 249, y, 4, alt, 2, soft());
     }
-    if (!n_order && tab != TAB_ALL) {
-        center_text8(&font_medium, HEADER_H + 46, tab == TAB_FAVORITES ? S_NO_FAVORITES : S_NO_RECENT, ink());
-        center_text8(&font_small, HEADER_H + 66, tab == TAB_FAVORITES ? S_NO_FAVORITES_HINT : S_NO_RECENT_HINT, soft());
+    if (!n_order) {
+        static const char *const empty[TABS] = {S_NO_GAMES, S_NO_FAVORITES, S_NO_EMULATORS};
+        static const char *const hints[TABS] = {S_NO_GAMES_HINT, S_NO_FAVORITES_HINT, S_NO_EMULATORS_HINT};
+        center_text8(&font_medium, HEADER_H + 46, empty[tab], ink());
+        center_text8(&font_small, HEADER_H + 66, hints[tab], soft());
     }
 }
 
@@ -328,7 +326,7 @@ static void draw_list(void)
 static void draw_menu(int minute)
 {
     static int h_sel, h_n, h_minute, h_theme, f_theme;
-    static int h_tab;
+    static int h_tab, f_emulator;
     stale = false;
     restyle = 1;
     draw_list();
@@ -337,7 +335,9 @@ static void draw_menu(int minute)
         draw_header();
         h_sel = sel; h_n = n_order; h_tab = tab; h_minute = minute; h_theme = th_gen;
     }
-    if (redraw_all || recolor(f_theme)) { draw_footer(); f_theme = th_gen; }
+    if (redraw_all || f_emulator != emulator_selected() || recolor(f_theme)) {
+        draw_footer(); f_theme = th_gen; f_emulator = emulator_selected();
+    }
     redraw_all = false;
 }
 
@@ -385,7 +385,6 @@ static bool launch(bool force)      // only returns if the game cannot be launch
     if (e == LAUNCH_OK || (e == ENCRYPTED && force)) e = launch_prepare(j);
     if (e != LAUNCH_OK) { show_launch_error(e); return false; }
     library_save_last(j->path);
-    library_mark_played(games[order[sel]]);
     for (int i = 1; i <= 32; i++) {
         carousel_frame(sel << 8, true, i);
         present();
@@ -411,7 +410,7 @@ static void reload(bool rescan)
     int m = -1;
     for (int i = 0; i < n_games; i++) if (!strcmp(games[i]->path, last)) m = i;
     free(last);
-    tab = TAB_ALL;
+    tab = m >= 0 && games[m]->system ? TAB_EMULATORS : TAB_ALL;
     apply_filter(m);
     scroll = -1;                   // position without animating
 }
@@ -483,9 +482,9 @@ int main(void)
                     int g = (touch_y - HEADER_H) * n_grp / AREA;
                     sel = grp_start[g < 0 ? 0 : g >= n_grp ? n_grp - 1 : g];
                 }
-                if (tab == TAB_RECENT) {        // no letters here: step by 4
-                    if (rep & KEY_R) sel += 4;
-                    if (rep & KEY_L) sel -= 4;
+                if (tab == TAB_EMULATORS) {     // no letters here: one by one
+                    if (rep & KEY_R) sel++;
+                    if (rep & KEY_L) sel--;
                 } else if (down & (KEY_L | KEY_R)) {   // jump to the previous/next initial letter
                     int g = library_initial(games[order[sel]]);
                     if (down & KEY_R) {

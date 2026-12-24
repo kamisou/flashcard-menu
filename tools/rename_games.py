@@ -51,7 +51,8 @@ def plan(root):
     covers = os.path.join(root, "covers")
     cover_files = os.listdir(covers) if os.path.isdir(covers) else []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d[0] not in "._$")
+        # emulators keep their names
+        dirs[:] = sorted(d for d in dirs if d[0] not in "._$" and not (folder == root and d.lower() == "emu"))
         existing = {f.lower(): f for f in files}
         for file in sorted(files):
             stem, ext = os.path.splitext(file)

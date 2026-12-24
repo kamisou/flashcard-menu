@@ -10,7 +10,6 @@
 #define INDEX_FILE    DIR_MENU "/library.bin"
 #define FAVORITES_FILE DIR_MENU "/favorites.txt"
 #define LAST_FILE    DIR_MENU "/last.txt"
-#define RECENT_FILE  DIR_MENU "/recent.txt"
 #define MAGIC        0x31424C4D  // "MLB1"
 #define MAX_DEPTH     5
 
@@ -54,6 +53,7 @@ static u16 base(u16 c)
 // Monotonic with the sort order, so each group is a contiguous run in the list.
 int library_initial(const Game *j)
 {
+    if (j->system) return 0xFFFF; // after the DS games, outside the alphabet
     u16 c = base(j->title[0]);
     if (c >= 'a' && c <= 'z') return c;
     return c < 'a' ? 0 : 0xFFFF;
@@ -62,7 +62,9 @@ int library_initial(const Game *j)
 static int compare(const void *a, const void *b)
 {
     const Game *x = *(Game **)a, *y = *(Game **)b;
-    const u16 *p = x->title, *q = y->title;
+    if (x->system != y->system) return x->system - y->system;
+    // emulators of one console share the title: the name is in maker
+    const u16 *p = x->system ? x->maker : x->title, *q = y->system ? y->maker : y->title;
     while (*p && base(*p) == base(*q)) p++, q++;
     int d = (int)base(*p) - (int)base(*q);
     return d ? d : strcasecmp(x->path, y->path);
@@ -136,6 +138,20 @@ static bool read_rom(Game *j)
     return ok;
 }
 
+// The console becomes the title, and what was the title names the emulator.
+static void set_system(Game *j, int system)
+{
+    static const char *const consoles[SYSTEMS] = {"", "NES", "Game Boy", "Game Boy Advance"};
+    j->system = system;
+    memset(j->maker, 0, sizeof j->maker);
+    memcpy(j->maker, j->title, sizeof j->maker - 2);
+    if (!font_covers(&font_small, j->maker)) {
+        title_from_filename(j);
+        memcpy(j->maker, j->title, sizeof j->maker - 2);
+    }
+    utf8_to_utf16(consoles[system], j->title, 64);
+}
+
 static Game *take_from_index(const char *path)
 {
     for (int i = 0; i < n_old; i++)
@@ -149,7 +165,7 @@ static Game *take_from_index(const char *path)
 
 static bool folder_ignored(const char *n)
 {
-    static const char *const skipped[] = {"covers", "ttmenu", "moonshl2", "system", "System Volume Information"};
+    static const char *const skipped[] = {"covers", "emu", "ttmenu", "moonshl2", "system", "System Volume Information"};
     if (n[0] == '_' || n[0] == '.' || n[0] == '$') return true;
     for (unsigned i = 0; i < sizeof skipped / sizeof *skipped; i++)
         if (!strcasecmp(n, skipped[i])) return true;
@@ -158,7 +174,7 @@ static bool folder_ignored(const char *n)
 
 static bool changed;
 
-static void scan_folder(const char *folder, int depth, void (*progress)(int))
+static void scan_folder(const char *folder, int depth, int system, void (*progress)(int))
 {
     DIR *d = opendir(folder[0] ? folder : "/");
     if (!d) return;
@@ -167,7 +183,7 @@ static void scan_folder(const char *folder, int depth, void (*progress)(int))
     while (full_path && n_games < MAX_GAMES && (e = readdir(d))) {
         if (snprintf(full_path, 512, "%s/%s", folder, e->d_name) >= 512) continue;
         if (e->d_type == DT_DIR) {
-            if (depth < MAX_DEPTH && !folder_ignored(e->d_name)) scan_folder(full_path, depth + 1, progress);
+            if (depth < MAX_DEPTH && !folder_ignored(e->d_name)) scan_folder(full_path, depth + 1, system, progress);
             continue;
         }
         const char *ext = strrchr(e->d_name, '.');
@@ -179,6 +195,7 @@ static void scan_folder(const char *folder, int depth, void (*progress)(int))
             if (!j) break;
             j->path = strdup(full_path);
             if (!j->path || !read_rom(j)) { free(j->path); free(j); continue; }
+            if (system) set_system(j, system);
             changed = true;
         }
         games[n_games++] = j;
@@ -203,7 +220,6 @@ static void read_index(void)
             if (fread(j->path, 1, size, f) != size) { free(j->path); free(j); break; }
             j->path[size] = 0;
             j->favorite = false;
-            j->played = 0;
             old_games[n_old++] = j;
         }
     fclose(f);
@@ -237,46 +253,6 @@ static void read_favorites(void)
     fclose(f);
 }
 
-static u32 last_played;     // highest sequence number in use
-
-// recent.txt: one "number<TAB>path" per line
-static void read_recent(void)
-{
-    last_played = 0;
-    FILE *f = fopen(RECENT_FILE, "r");
-    if (!f) return;
-    char *l = malloc(540);
-    while (l && fgets(l, 540, f)) {
-        l[strcspn(l, "\r\n")] = 0;
-        char *tab = strchr(l, '\t');
-        if (!tab) continue;
-        *tab = 0;
-        u32 n = strtoul(l, NULL, 10);
-        for (int i = 0; i < n_games; i++)
-            if (!strcmp(games[i]->path, tab + 1)) {
-                games[i]->played = n;
-                if (n > last_played) last_played = n;
-            }
-    }
-    free(l);
-    fclose(f);
-}
-
-static void save_recent(void)
-{
-    FILE *f = fopen(RECENT_FILE, "w");
-    if (!f) return;
-    for (int i = 0; i < n_games; i++)
-        if (games[i]->played) fprintf(f, "%lu\t%s\n", (unsigned long)games[i]->played, games[i]->path);
-    fclose(f);
-}
-
-void library_mark_played(Game *j)
-{
-    j->played = ++last_played;
-    save_recent();
-}
-
 void library_load(bool rescan, void (*progress)(int))
 {
     mkdir(DIR_MENU, 0777);
@@ -289,7 +265,10 @@ void library_load(bool rescan, void (*progress)(int))
     if (!games || !old_games) return;
     if (!rescan) read_index();
     changed = rescan;
-    scan_folder("", 0, progress);
+    // emulators first, so a card full of games does not leave them out
+    static const char *const emu[SYSTEMS] = {"", "/emu/nes", "/emu/gb", "/emu/gba"};
+    for (int s = 1; s < SYSTEMS; s++) scan_folder(emu[s], MAX_DEPTH, s, progress); // no subfolders
+    scan_folder("", 0, SYS_DS, progress);
     for (int i = 0; i < n_old; i++)
         if (old_games[i]) { free(old_games[i]->path); free(old_games[i]); changed = true; }
     free(old_games);
@@ -297,7 +276,6 @@ void library_load(bool rescan, void (*progress)(int))
     qsort(games, n_games, sizeof *games, compare);
     if (changed) save_index();
     read_favorites();
-    read_recent();
 }
 
 void library_save_favorites(void)
