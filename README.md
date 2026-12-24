@@ -8,7 +8,7 @@ A Nintendo DS game menu for the R4 SDHC Gold Pro flashcard (r4isdhc.com, 2014 an
 
 ## Install
 
-Follow [INSTALL.txt](INSTALL.txt). The card files are in `sd-card/`; `BOOT.NDS` is not included: download it from the latest run in the Actions tab (artifact `boot`) or build your own (see Build), then copy it to the root of the card. Do not use them on another R4 model: the wrong loader can damage the card.
+Follow [INSTALL.txt](INSTALL.txt). The card files are in `sd-card/`; `BOOT.NDS` is not included: download it from the [latest release](../../releases/latest) or build your own (see Build), then copy it to the root of the card. Do not use them on another R4 model: the wrong loader can damage the card.
 
 Check the label and website of your card:
 

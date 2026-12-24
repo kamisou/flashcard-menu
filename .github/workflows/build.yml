@@ -1,5 +1,7 @@
 name: build
-on: push
+on:
+  push:
+    branches: ['**']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,3 +13,29 @@ jobs:
         with:
           name: boot
           path: BOOT-*.nds
+
+  # main -> release "latest"; any other branch -> pre-release "branch-<name>".
+  # Each push replaces the release of its branch, so there is one per branch.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: boot
+      - name: Publish release
+        run: |
+          branch="${GITHUB_REF_NAME}"
+          if [ "$branch" = "main" ]; then
+            tag=latest; flags=""; title="Latest build (main)"
+          else
+            tag="branch-$(echo "$branch" | tr '/ ' '--')"; flags="--prerelease"; title="Build of branch $branch"
+          fi
+          gh release delete "$tag" --cleanup-tag --yes || true
+          gh release create "$tag" BOOT-*.nds $flags --target "$GITHUB_SHA" --title "$title" \
+            --notes "Built from ${GITHUB_SHA::7} on branch \`$branch\`. Copy BOOT-en.nds (English) or BOOT-pt.nds (Portuguese) to the card root as BOOT.NDS."
