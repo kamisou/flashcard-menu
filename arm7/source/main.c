@@ -1,4 +1,4 @@
-// ARM7: input, clock and handing control over to Pico Loader.
+// ARM7: input, clock, sound and handing control over to Pico Loader.
 #include <nds.h>
 
 static volatile bool launch_requested = false;
@@ -22,6 +22,8 @@ int main(void)
     touchInit();
     irqInit();
     fifoInit();
+    enableSound();
+    installSoundFIFO();
     installSystemFIFO();
     initClockIRQTimer(0);
     fifoSetValue32Handler(FIFO_USER_01, on_receive, NULL);
@@ -34,6 +36,8 @@ int main(void)
     REG_IME = 0;
     REG_IE = 0;
     REG_IF = ~0;
+    for (int i = 0; i < 16; i++)     // the samples are in RAM the loader reuses
+        SCHANNEL_CR(i) = 0;
     REG_SOUNDCNT = 0;
     for (int i = 0; i < 4; i++)
         TIMER_CR(i) = 0;

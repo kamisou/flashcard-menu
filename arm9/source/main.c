@@ -1,5 +1,6 @@
 // Cover art game menu. Bottom screen: touch list; top screen: carousel.
 #include "menu.h"
+#include "sounds.h"
 #include <fat.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -59,6 +60,11 @@ static void on_vblank(void)
             touch_vel = n_trail > 1 ? (trail[0] - t.py) * 16 / (n_trail - 1) : 0;
         }
     }
+}
+
+static void play_sound(int id)
+{
+    soundPlaySample(sounds[id].data, SoundFormat_16Bit, sounds[id].bytes, SOUND_RATE, 127, 64, false, 0);
 }
 
 static void read_input(u32 *down, u32 *rep, u32 *released, u32 *held)
@@ -419,6 +425,7 @@ static bool launch(bool force)      // only returns if the game cannot be launch
     if (e == LAUNCH_OK || (e == ENCRYPTED && force)) e = launch_prepare(j);
     if (e != LAUNCH_OK) { show_launch_error(e); return false; }
     library_save_last(j->path);
+    play_sound(SFX_LAUNCH);
     for (int i = 1; i <= 32; i++) {
         carousel_frame(sel << 8, true, i);
         present();
@@ -433,6 +440,7 @@ static void coast(int max)
     int edge = scroll < 0 ? 0 : scroll > max ? max : scroll;
     if (scroll == edge) {
         scroll += vel;
+        if ((scroll < 0 || scroll > max) && abs(vel) >= FLING_MIN) play_sound(SFX_BUMP);
         vel = vel * 15 / 16;                 // friction
         if (abs(vel) < 8) vel = 0;
         return;
@@ -490,7 +498,7 @@ int main(void)
     reload(false);
 
     bool dirty = true, dragging = false, touched_list = false, on_strip = false, caught = false;
-    u32 last_frame = 0;
+    u32 last_frame = 0, last_tick = 0;
     int touch_y0 = 0, touch_scroll0 = 0, touch_x = 0, touch_y = 0, minute = -1, theme_wait = 0;
 
     while (1) {
@@ -593,10 +601,12 @@ int main(void)
                 tab = new_tab;
                 apply_filter(m);
                 sel_antes = sel;
+                play_sound(SFX_TAB);
                 dirty = true;
             } else if (fav_pressed && n_order) {
                 Game *j = games[order[sel]];
                 j->favorite = !j->favorite;
+                play_sound(j->favorite ? SFX_FAV_ON : SFX_FAV_OFF);
                 library_save_favorites();
                 if (tab == TAB_FAVORITES) {
                     int neighbor = sel + 1 < n_order ? order[sel + 1] : sel ? order[sel - 1] : -1;
@@ -611,6 +621,10 @@ int main(void)
         }
         if (sel != sel_antes) {
             follow_selection = true;
+            if (frames - last_tick >= 5) {   // fast scrolling does not turn into a buzz
+                play_sound(SFX_MOVE);
+                last_tick = frames;
+            }
             carousel_title(games[order[sel]]);
             dirty = true;
         }
