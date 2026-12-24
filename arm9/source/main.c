@@ -69,8 +69,8 @@ static void play_sound(int id)
     soundPlaySample(sounds[id].data, SoundFormat_16Bit, sounds[id].bytes, SOUND_RATE, 127, 64, false, 0);
 }
 
-#define MUSIC_RATE 22050    // same as tools/gen_music.py
-#define MUSIC_VOLUME 56     // out of 127; the sound effects stay on top
+#define MUSIC_RATE 32728    // same as tools/gen_music.py
+#define MUSIC_VOLUME 80     // out of 127; the sound effects stay on top
 
 static int music[2];
 
