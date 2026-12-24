@@ -19,7 +19,7 @@ Check the label and website of your card:
 | r4isdhc**.com**, 2014 and later | Yes. This is the variant Pico Loader (`DSTT`) and nds-miniboot (`r4isdhc`) target |
 | r4isdhc.com RTS (black), r4isdhc.hk 2020+, r4isdhc.com.cn | No. They need a different loader |
 
-For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS` and name the cover folder `capas` instead of `covers`.
+For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS`. The card folders are the same in every language.
 
 ## Build
 
@@ -30,7 +30,7 @@ Only Docker is needed. The output is `BOOT.nds`; copy it to the card as `BOOT.ND
 ./build.sh UI_LANG=pt   # Portuguese
 ```
 
-Each file in `lang/` holds the strings of one language, including the banner title and the cover folder. To add a language, copy `lang/en.h` to `lang/xx.h`, translate it and run `./build.sh UI_LANG=xx`. The fonts cover Latin characters only.
+Each file in `lang/` holds the strings of one language, including the banner title. To add a language, copy `lang/en.h` to `lang/xx.h`, translate it and run `./build.sh UI_LANG=xx`. The fonts cover Latin characters only.
 
 To regenerate fonts and textures (Python with Pillow): `python3 tools/gen_assets.py tools/Nunito.ttf`. For the icon: `python3 tools/gen_icon.py`.
 

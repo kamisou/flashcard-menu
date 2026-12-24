@@ -50,6 +50,3 @@
 #define S_EMPTY_1             "Put your .nds files in the \"games\""
 #define S_EMPTY_2             "folder of the SD card and covers in"
 #define S_EMPTY_3             "the \"covers\" folder. Then press A."
-
-// Folder on the card that holds the cover images
-#define S_DIR_COVERS          "/covers"

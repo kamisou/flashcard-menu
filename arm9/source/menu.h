@@ -5,7 +5,7 @@
 
 #define DIR_MENU   "/_menu"
 #define DIR_CACHE  "/_menu/cache"
-#define DIR_COVERS  S_DIR_COVERS
+#define DIR_COVERS  "/covers"
 #define DIR_PICO   "/_pico"
 #define MAX_GAMES    600
 
