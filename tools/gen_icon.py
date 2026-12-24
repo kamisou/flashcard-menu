@@ -1,31 +1,42 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Generates icon.bmp (DS banner, 32x32, 16 colors) and docs/icon.png (enlarged).
-Original drawing: three covers in a carousel, the front one with a play button."""
+Original drawing: an open dual screen handheld with a cover carousel on top
+and the game list below."""
 import os
 from PIL import Image, ImageDraw
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 # color 0 is transparent in the banner
-colors = [(255, 0, 255), (28, 32, 66), (255, 255, 255), (70, 190, 190), (44, 130, 150),
-         (250, 190, 70), (200, 135, 40), (240, 90, 110), (180, 55, 90), (255, 150, 160)]
-OUTLINE, WHITE, TEAL, TEAL_D, YELLOW, YELLOW_D, PINK, PINK_D, PINK_L = range(1, 10)
+colors = [(255, 0, 255), (28, 32, 66), (205, 212, 228), (150, 160, 188), (170, 220, 245),
+          (255, 255, 255), (240, 90, 110), (70, 180, 180), (250, 185, 60), (90, 105, 135)]
+OUTLINE, BODY, SHADE, SKY, WHITE, PINK, TEAL, YELLOW, GRAY = range(1, 10)
 im = Image.new("P", (32, 32), 0)
 d = ImageDraw.Draw(im)
 
-def card(x0, y0, x1, y1, color, shade):
-    d.rounded_rectangle((x0, y0, x1, y1), 2, fill=color, outline=OUTLINE)
-    d.rectangle((x0 + 1, y1 - 4, x1 - 1, y1 - 1), fill=shade)
+def box(x0, y0, x1, y1, color, outline=None):
+    d.rectangle((x0, y0, x1, y1), fill=color, outline=outline)
 
-card(1, 6, 13, 25, TEAL, TEAL_D)
-card(18, 6, 30, 25, YELLOW, YELLOW_D)
-d.rounded_rectangle((7, 2, 24, 29), 3, fill=WHITE, outline=OUTLINE)
-d.rectangle((9, 4, 22, 23), fill=PINK)
-d.rectangle((9, 19, 22, 23), fill=PINK_D)
-d.line((9, 4, 22, 4), fill=PINK_L)
-d.polygon([(13, 8), (13, 18), (19, 13)], fill=WHITE)
-for x in (12, 15, 18):                       # carousel dots
-    d.rectangle((x, 26, x + 1, 27), fill=PINK if x == 15 else OUTLINE)
+# lid and top screen
+d.rounded_rectangle((2, 0, 29, 16), 2, fill=BODY, outline=OUTLINE)
+box(4, 2, 27, 14, SKY, OUTLINE)
+box(5, 5, 9, 11, TEAL)                      # cover on the left, further back
+box(22, 5, 26, 11, YELLOW)                  # cover on the right
+box(10, 3, 21, 13, WHITE, OUTLINE)          # front cover
+box(12, 5, 19, 11, PINK)
+# hinge
+box(6, 16, 25, 17, SHADE, OUTLINE)
+# base and bottom screen
+d.rounded_rectangle((0, 17, 31, 31), 2, fill=BODY, outline=OUTLINE)
+box(8, 19, 23, 29, WHITE, OUTLINE)
+box(10, 21, 21, 23, PINK)                    # selected row
+for y in (25, 27):
+    d.line((10, y, 21, y), fill=GRAY)
+# d-pad and buttons
+box(3, 21, 4, 26, OUTLINE)
+box(1, 23, 6, 24, OUTLINE)
+for x, y in ((27, 21), (25, 23), (29, 23), (27, 25)):
+    box(x, y, x + 1, y + 1, OUTLINE)
 
 pal = [v for c in colors for v in c]
 im.putpalette(pal + [0] * (768 - len(pal)))
