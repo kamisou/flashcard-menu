@@ -1,12 +1,10 @@
-<img src="docs/icon.png" width="96" alt="Project icon">
-
 # Cover art menu for R4
 
 A Nintendo DS game menu for the R4 SDHC Gold Pro flashcard (r4isdhc.com, 2014 and later). Covers scroll in a carousel on the top screen and a touch list sits on the bottom one.
 
-![Preview of the Portuguese build with made-up games](docs/preview.png)
+![Preview of the menu with sample games](docs/preview.png)
 
-**Status:** tested on the melonDS emulator and on a DS Lite with an R4 flashcard. The English build and the renamed card folders are newer than that test. License: [MIT](LICENSE).
+**Status:** tested on the melonDS emulator and on a DS Lite with an R4 flashcard. License: [MIT](LICENSE).
 
 ## Install
 
@@ -19,7 +17,7 @@ Check the label and website of your card:
 | r4isdhc**.com**, 2014 and later | Yes. This is the variant Pico Loader (`DSTT`) and nds-miniboot (`r4isdhc`) target |
 | r4isdhc.com RTS (black), r4isdhc.hk 2020+, r4isdhc.com.cn | No. They need a different loader |
 
-For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS` and name the cover folder `capas` instead of `covers`.
+For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS`. The card folders (`games`, `covers`) are the same in both languages.
 
 ## Build
 

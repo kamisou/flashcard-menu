@@ -1,0 +1,13 @@
+name: build
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: skylyrac/blocksds:slim-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make && mv BOOT.nds BOOT-en.nds && make clean && make UI_LANG=pt && mv BOOT.nds BOOT-pt.nds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot
+          path: BOOT-*.nds

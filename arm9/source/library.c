@@ -139,7 +139,7 @@ static Game *take_from_index(const char *path)
 
 static bool folder_ignored(const char *n)
 {
-    static const char *const skipped[] = {"covers", "capas", "ttmenu", "moonshl2", "system", "System Volume Information"};
+    static const char *const skipped[] = {"covers", "ttmenu", "moonshl2", "system", "System Volume Information"};
     if (n[0] == '_' || n[0] == '.' || n[0] == '$') return true;
     for (unsigned i = 0; i < sizeof skipped / sizeof *skipped; i++)
         if (!strcasecmp(n, skipped[i])) return true;

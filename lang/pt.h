@@ -48,8 +48,8 @@
 #define S_SD_2                "os arquivos do menu outra vez."
 #define S_EMPTY_T             "Nenhum jogo aqui"
 #define S_EMPTY_1             "Coloque seus arquivos .nds na pasta"
-#define S_EMPTY_2             "jogos do cartão SD e as capas na pasta"
-#define S_EMPTY_3             "capas. Depois aperte A."
+#define S_EMPTY_2             "\"games\" do cartão SD e as capas na pasta"
+#define S_EMPTY_3             "\"covers\". Depois aperte A."
 
 // Folder on the card that holds the cover images
-#define S_DIR_COVERS          "/capas"
+#define S_DIR_COVERS          "/covers"

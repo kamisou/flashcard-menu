@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Generates icon.bmp (DS banner, 32x32, 16 colors) and docs/icon.png (enlarged).
+"""Generates icon.bmp (DS banner, 32x32, 16 colors).
 Original drawing: an open dual screen handheld with a cover carousel on top
 and the game list below. Short color ramps, hard bands lit from the top left,
 1 px outlines and no dithering."""
@@ -85,6 +85,3 @@ box(28, 28, 28, 28, S1)
 pal = [v for c in colors for v in c]
 im.putpalette(pal + [0] * (768 - len(pal)))
 im.save(os.path.join(root, "icon.bmp"), bits=4)
-large = im.convert("RGBA")
-large.putdata([(0, 0, 0, 0) if i == 0 else colors[i] + (255,) for i in im.tobytes()])
-large.resize((256, 256), Image.NEAREST).save(os.path.join(root, "docs", "icon.png"))
