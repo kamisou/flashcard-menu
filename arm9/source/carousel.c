@@ -25,6 +25,8 @@ static u8 *px_title;
 static bool title_changed;
 static int color_h = 150 << 8, color_s = 60 << 8, target_h = 150, target_s = 60;
 static int clock;
+static int last_center, last_move;
+#define SETTLE 8             // frames without moving before reading the card
 
 static int make_texture(GL_TEXTURE_TYPE_ENUM type, int l, int a, int params_flags, const void *px, int colors, const u16 *pal)
 {
@@ -131,7 +133,7 @@ static Slot *find_slot(int game)
 }
 
 // Loads at most one cover per frame, nearest first.
-static void request(int center)
+static void request(int center, bool may_read)
 {
     if (pending_upload) return;
     for (int k = 0; k <= REACH * 2; k++) {
@@ -145,7 +147,7 @@ static void request(int center)
             if (!used_slot) unused = &slots[v];
         }
         if (!unused) return;
-        cover_load(games[order[i]], px_cover, &unused->info);
+        if (!cover_load(games[order[i]], px_cover, &unused->info, may_read)) continue;
         DC_FlushRange(px_cover, 128 * 128 * 2);
         unused->game = order[i];
         pending_upload = unused;
@@ -229,7 +231,9 @@ void carousel_frame(int pos, bool still, int exit_step)
 {
     int center = (pos + 128) >> 8;
     clock++;
-    if (n_order && !exit_step && still) request(center);
+    if (center != last_center) { last_center = center; last_move = clock; }
+    // while scrolling fast, only covers already in memory are shown
+    if (n_order && !exit_step && still) request(center, clock - last_move >= SETTLE);
 
     Slot *focus = n_order ? find_slot(order[clamp(center, 0, n_order - 1)]) : NULL;
     if (focus) { target_h = focus->info.hue; target_s = focus->info.sat; }

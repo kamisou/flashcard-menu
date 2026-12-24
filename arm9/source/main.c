@@ -59,13 +59,15 @@ static void present(void)          // end of frame
     upload_bottom = false;
 }
 
-static u16 paper(void) { int h, s; carousel_color(&h, &s); return hsv(h, s / 11, 255); }
-static u16 ink(void) { int h, s; carousel_color(&h, &s); return hsv(h, s, 65); }
-static u16 soft(void) { int h, s; carousel_color(&h, &s); return hsv(h, s * 2 / 3, 130); }
+// Colors of the bottom screen. They follow the carousel in steps (see main),
+// because every step means drawing the rows again.
+static int th_h = 150, th_s = 60, th_gen = 1;
+static u16 paper(void) { return hsv(th_h, th_s / 11, 255); }
+static u16 ink(void) { return hsv(th_h, th_s, 65); }
+static u16 soft(void) { return hsv(th_h, th_s * 2 / 3, 130); }
 static u16 strong(void)              // darken until white text is readable
 {
-    int h, s, v = 200;
-    carousel_color(&h, &s);
+    int h = th_h, s = th_s, v = 200;
     for (;; v -= 8) {
         u16 c = hsv(h, s * 9 / 8, v);
         int light = (c & 31) * 3 + ((c >> 5) & 31) * 6 + ((c >> 10) & 31);
@@ -181,29 +183,62 @@ static void draw_header(void)
     }
 }
 
+// Each visible row is drawn once into its own buffer and then only copied,
+// so scrolling does not draw text and icons again.
+#define ROWS 6      // more than fit on the screen, so i % ROWS never collides
+typedef struct { int game, theme; bool selected, favorite; u16 *px; } Row;
+static Row rows[ROWS];
+static bool redraw_all = true;   // the buffers or the screen are out of date
+static bool stale;               // something still shows the previous colors
+static int restyle;              // how many parts may change color this frame
+
+static void draw_row(Surface *t, const Game *j, bool s)
+{
+    fill_rect(t, 0, 0, 256, ROW_H, paper());
+    if (s) fill_round_rect(t, 6, 1, 238, ROW_H - 2, 9, strong());
+    icon(t, 11, 2, 1, j);
+    int width = j->favorite ? 170 : 188;
+    if (j->maker[0]) {
+        draw_text(t, &font_medium, 50, 1, j->title, width, s ? WHITE : ink());
+        draw_text(t, &font_small, 50, 17, j->maker, width, s ? paper() : soft());
+    } else
+        draw_text(t, &font_medium, 50, 9, j->title, width, s ? WHITE : ink());
+    if (j->favorite) {
+        if (s) fill_round_rect(t, 222, 10, 17, 17, 8, WHITE);
+        draw_mask(t, 225, 13, 12, 12, px_heart, PINK);
+    }
+}
+
+// True if a part drawn with colors `theme` has to be drawn again now. A change
+// of colors alone is spread over several frames.
+static bool recolor(int theme)
+{
+    if (theme == th_gen) return false;
+    if (restyle > 0) { restyle--; return true; }
+    stale = true;
+    return false;
+}
+
 static void draw_list(void)
 {
-    fill_rect(&area, 0, 0, 256, AREA, paper());
-    int r = scroll >> 4;
+    int r = scroll >> 4, bottom = 0;
     for (int i = r / ROW_H; i < n_order; i++) {
         int y = i * ROW_H - r;
         if (y >= AREA) break;
-        if (y <= -ROW_H) continue;
+        Row *row = &rows[i % ROWS];
         const Game *j = games[order[i]];
         bool s = i == sel;
-        if (s) fill_round_rect(&area, 6, y + 1, 238, ROW_H - 2, 9, strong());
-        icon(&area, 11, y + 2, 1, j);
-        int width = j->favorite ? 170 : 188;
-        if (j->maker[0]) {
-            draw_text(&area, &font_medium, 50, y + 1, j->title, width, s ? WHITE : ink());
-            draw_text(&area, &font_small, 50, y + 17, j->maker, width, s ? paper() : soft());
-        } else
-            draw_text(&area, &font_medium, 50, y + 9, j->title, width, s ? WHITE : ink());
-        if (j->favorite) {
-            if (s) fill_round_rect(&area, 222, y + 10, 17, 17, 8, WHITE);
-            draw_mask(&area, 225, y + 13, 12, 12, px_heart, PINK);
+        if (redraw_all || row->game != order[i] || row->selected != s || row->favorite != j->favorite ||
+            recolor(row->theme)) {
+            Surface t = {row->px, 256, ROW_H, 256};
+            draw_row(&t, j, s);
+            row->game = order[i]; row->selected = s; row->favorite = j->favorite; row->theme = th_gen;
         }
+        int from = y < 0 ? -y : 0, to = y + ROW_H > AREA ? AREA - y : ROW_H;
+        memcpy(area.px + (y + from) * 256, row->px + from * 256, (to - from) * 256 * 2);
+        bottom = y + to;
     }
+    if (bottom < AREA) fill_rect(&area, 0, bottom, 256, AREA - bottom, paper());
     if (n_order * ROW_H > AREA) {
         int total = n_order * ROW_H, alt = AREA * AREA / total;
         if (alt < 14) alt = 14;
@@ -214,6 +249,23 @@ static void draw_list(void)
         center_text8(&font_medium, HEADER_H + 46, S_NO_FAVORITES, ink());
         center_text8(&font_small, HEADER_H + 66, S_NO_FAVORITES_HINT, soft());
     }
+}
+
+// Header and footer are only drawn when what they show changes.
+static void draw_menu(int minute)
+{
+    static int h_sel, h_n, h_minute, h_theme, f_theme;
+    static bool h_favorites;
+    stale = false;
+    restyle = 1;
+    draw_list();
+    if (redraw_all || h_sel != sel || h_n != n_order || h_favorites != favorites_only ||
+        h_minute != minute || recolor(h_theme)) {
+        draw_header();
+        h_sel = sel; h_n = n_order; h_favorites = favorites_only; h_minute = minute; h_theme = th_gen;
+    }
+    if (redraw_all || recolor(f_theme)) { draw_footer(); f_theme = th_gen; }
+    redraw_all = false;
 }
 
 static void draw_notice(void)
@@ -277,10 +329,11 @@ static void reload(bool rescan)
     n_order = 0;
     carousel_list(NULL, 0);
     carousel_title(NULL);
+    redraw_all = true;
     progress(0);
     library_load(rescan, progress);
     covers_index();
-    covers_prepare(covers_progress);
+    covers_prepare(covers_progress, rescan);
     int m = -1;
     for (int i = 0; i < n_games; i++) if (!strcmp(games[i]->path, last)) m = i;
     free(last);
@@ -301,6 +354,7 @@ int main(void)
     vram_bottom = bgGetGfxPtr(bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0));
     px_screen = memalign(32, 256 * 192 * 2);
     order = malloc(MAX_GAMES * sizeof *order);
+    for (int i = 0; i < ROWS; i++) rows[i].px = memalign(32, 256 * ROW_H * 2);
     screen = (Surface){px_screen, 256, 192, 256};
     area = (Surface){px_screen + HEADER_H * 256, 256, AREA, 256};
 
@@ -311,7 +365,7 @@ int main(void)
     reload(false);
 
     bool dirty = true, dragging = false, touched_list = false;
-    int touch_y0 = 0, touch_scroll0 = 0, touch_x = 0, touch_y = 0, minute = -1, prev_color = -1;
+    int touch_y0 = 0, touch_scroll0 = 0, touch_x = 0, touch_y = 0, minute = -1, theme_wait = 0;
 
     while (1) {
         u32 down, rep, released, held;
@@ -413,15 +467,19 @@ int main(void)
 
         int h, s;
         carousel_color(&h, &s);
-        if (((h >> 1) << 8 | s >> 2) != prev_color) { prev_color = (h >> 1) << 8 | s >> 2; dirty = true; }
+        if (theme_wait) theme_wait--;
+        else if (!stale && (h >> 1 != th_h >> 1 || s >> 2 != th_s >> 2)) {
+            th_h = h; th_s = s; th_gen++; theme_wait = 8; dirty = true;
+        }
         int m = time(NULL) / 60;
         if (m != minute) { minute = m; dirty = true; }
         if (dirty) {
-            if (n_games) { draw_list(); draw_header(); draw_footer(); }
+            if (notice[0]) redraw_all = true; // the box darkens what is below it
+            if (n_games) draw_menu(minute);
             else message_screen(S_EMPTY_T, S_EMPTY_1, S_EMPTY_2, S_EMPTY_3);
-            if (notice[0]) draw_notice();
+            if (notice[0]) { draw_notice(); redraw_all = true; }
             upload_bottom = true;
-            dirty = false;
+            dirty = n_games && stale; // finish changing colors
         }
         present();
     }
