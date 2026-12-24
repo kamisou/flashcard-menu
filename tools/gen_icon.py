@@ -25,62 +25,62 @@ d = ImageDraw.Draw(im)
 def box(x0, y0, x1, y1, color):
     d.rectangle((x0, y0, x1, y1), fill=color)
 
-def shell(x0, y0, x1, y1):
-    """A rounded half of the handheld: outline, lit edge, face and shadow."""
-    box(x0 + 1, y0, x1 - 1, y1, OUT)
-    box(x0, y0 + 1, x1, y1 - 1, OUT)
-    box(x0 + 1, y0 + 1, x1 - 1, y1 - 1, S2)
-    box(x0 + 1, y0 + 1, x1 - 2, y0 + 1, S3)
-    box(x0 + 1, y0 + 1, x0 + 1, y1 - 2, S3)
-    box(x1 - 1, y0 + 2, x1 - 1, y1 - 1, S1)
-    box(x0 + 2, y1 - 1, x1 - 1, y1 - 1, S1)
+def shell(y0, y1):
+    """One half of the handheld: outline, lit top left, shadow bottom right."""
+    box(2, y0, 29, y1, OUT)
+    box(0, y0 + 2, 31, y1 - 2, OUT)
+    box(1, y0 + 1, 30, y1 - 1, OUT)
+    box(2, y0 + 1, 29, y1 - 1, S3)
+    box(1, y0 + 2, 30, y1 - 2, S3)
+    box(30, y0 + 2, 30, y1 - 2, S2)
+    box(2, y1 - 1, 29, y1 - 1, S2)
 
-# lid and top screen
-shell(1, 0, 30, 17)
-box(3, 2, 28, 15, OUT)
-box(4, 3, 27, 14, BG1)
-box(4, 12, 27, 14, BG2)                      # floor under the covers
+# both halves have the same size and both screens are 4:3, as on the real thing
+shell(0, 14)
+shell(17, 31)
+for y0 in (1, 18):
+    box(7, y0, 24, y0 + 12, OUT)              # bezel
 
-# side covers, turned away: the outer edge is one step shorter
-def side(xs, edge, dark, light):
-    box(edge, 5, edge, 12, OUT)
-    for i, x in enumerate(xs):               # from the outer edge inwards
-        top, bottom = (5, 12) if i < 2 else (4, 13)
-        box(x, top - 1, x, bottom + 1, OUT)
-        box(x, top, x, bottom, light)
-        box(x, bottom - 3, x, bottom, dark)
+# hinge: a narrower barrel between the halves
+box(3, 15, 28, 16, OUT)
+box(4, 15, 27, 15, S2)
+for x in (8, 23):
+    box(x, 15, x, 16, OUT)
 
-side((5, 6, 7, 8, 9), 4, TEAL1, TEAL2)
-side((26, 25, 24, 23, 22), 27, AMB1, AMB2)
+# top screen: the carousel
+box(8, 2, 23, 12, BG1)
+box(8, 4, 10, 10, TEAL2)
+box(8, 8, 10, 10, TEAL1)
+box(21, 4, 23, 10, AMB2)
+box(21, 8, 23, 10, AMB1)
+box(11, 2, 20, 12, OUT)
+box(12, 3, 19, 11, S3)                        # front cover, white frame
+box(13, 4, 18, 10, RED2)
+box(16, 5, 17, 6, CREAM)
+d.polygon([(13, 10), (13, 9), (15, 7), (18, 10)], fill=RED1)
 
-# front cover, with a little sunset
-box(10, 2, 21, 14, OUT)
-box(11, 3, 20, 13, S3)                       # white frame
-box(12, 4, 19, 12, RED2)
-box(16, 5, 17, 6, CREAM)                     # sun
-d.polygon([(12, 12), (12, 10), (14, 8), (19, 12)], fill=RED1)
+# bottom screen: the game list
+box(8, 19, 23, 29, BG1)
+box(9, 20, 22, 22, S3)                        # selected game
+box(9, 20, 11, 22, RED2)
+for y in (24, 27):
+    box(9, y, 11, y + 1, BG2)
+    box(13, y, 21, y, BG2)
 
-# hinge
-box(5, 18, 26, 18, OUT)
-box(7, 18, 9, 18, S1)
-box(22, 18, 24, 18, S1)
+# speakers beside the top screen
+for x in (3, 5):
+    for y in (5, 7, 9):
+        box(x, y, x, y, S1)
+        box(31 - x, y, 31 - x, y, S1)
 
-# base and bottom screen
-shell(0, 19, 31, 31)
-box(8, 21, 23, 29, OUT)
-box(9, 22, 22, 28, BG1)
-box(10, 23, 21, 24, S3)                      # selected game
-box(10, 23, 11, 24, RED2)
-for y in (26, 28):
-    box(10, y, 11, y, BG2)
-    box(13, y, 20, y, BG2)
-
-# d-pad and buttons
-box(3, 23, 4, 27, OUT)
-box(2, 24, 5, 26, OUT)
-box(3, 24, 4, 24, S1)
-for x, y in ((26, 23), (25, 25), (28, 25), (26, 27)):
-    box(x, y, x + 1, y, OUT)
+# d-pad on the left, four buttons on the right
+box(3, 21, 4, 25, OUT)
+box(2, 22, 5, 24, OUT)
+box(1, 23, 6, 23, OUT)
+for x, y in ((27, 19), (25, 22), (29, 22), (27, 25)):
+    box(x, y, x + 1, y + 1, S1)
+box(26, 28, 26, 28, S1)                       # start and select
+box(28, 28, 28, 28, S1)
 
 pal = [v for c in colors for v in c]
 im.putpalette(pal + [0] * (768 - len(pal)))
