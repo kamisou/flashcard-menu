@@ -7,6 +7,7 @@ menu's favorites are updated. Nothing is overwritten.
 
     python3 rename_games.py /path/to/card            # only shows the plan
     python3 rename_games.py /path/to/card --apply    # renames
+    python3 rename_games.py /path/to/card --code     # adds the GameTDB code: [AMCE]
     python3 rename_games.py /path/to/card --undo     # reverts the last --apply
 """
 import argparse, csv, os, re, sys
@@ -17,19 +18,19 @@ COVER_EXTS = (".png", ".jpg", ".jpeg", ".bmp")
 LOG = os.path.join("_menu", "rename-log.csv")
 
 
-def game_name(path):
-    """'Title (Region)' from the ROM banner, or None if it cannot be read."""
+def game_name(path, with_code=False):
+    """('Title (Region)', game code) from the ROM, or (None, None) if unreadable."""
     with open(path, "rb") as f:
         header = f.read(512)
         if len(header) < 512:
-            return None
+            return None, None
         pos = int.from_bytes(header[0x68:0x6C], "little")
         if pos < 0x200:
-            return None
+            return None, None
         f.seek(pos)
         banner = f.read(0x440)
     if len(banner) < 0x440 or banner[0] not in (1, 2, 3):
-        return None
+        return None, None
     text = banner[0x340:0x440].decode("utf-16-le", "replace").split("\0")[0]
     lines = [s.strip() for s in text.split("\n")[:3] if s.strip()]
     if len(lines) > 1:
@@ -38,14 +39,18 @@ def game_name(path):
     title = re.sub(r'[\\/:*?"<>|\x00-\x1f\ufffd]', "", title)   # not allowed on FAT32
     title = re.sub(r"\s+", " ", title).strip(" .")[:80].rstrip(" .")
     if not title:
-        return None
+        return None, None
     region = REGIONS.get(header[0x0F:0x10].decode("latin-1"))
     if header[0x0C:0x10] == b"####":             # homebrew has no game code
         region = None
-    return f"{title} ({region})" if region else title
+    code = header[0x0C:0x10].decode("latin-1")
+    if not re.fullmatch(r"[A-Z0-9]{4}", code):   # homebrew or damaged header
+        code = None
+    name = f"{title} ({region})" if region else title
+    return (f"{name} [{code}]" if with_code and code else name), code
 
 
-def plan(root):
+def plan(root, with_code=False):
     """List of (old, new) paths relative to root, and the files left alone."""
     moves, skipped, claimed = [], [], set()
     covers = os.path.join(root, "covers")
@@ -58,7 +63,7 @@ def plan(root):
             if ext.lower() != ".nds" or file[0] in "._" or file.upper() == "BOOT.NDS":
                 continue
             path = os.path.join(folder, file)
-            base = game_name(path)
+            base, code = game_name(path, with_code)
             if not base:
                 skipped.append(os.path.relpath(path, root))
                 continue
@@ -85,6 +90,8 @@ def plan(root):
                 move(os.path.join(folder, save), new + ".sav")
             for cover in cover_files:
                 cover_stem, cover_ext = os.path.splitext(cover)
+                if code and cover_stem.upper() == code:
+                    continue                     # found by code whatever the game is called
                 if cover_stem.lower() == stem.lower() and cover_ext.lower() in COVER_EXTS:
                     target = new + cover_ext.lower()
                     if (covers, target.lower()) not in claimed and not os.path.exists(os.path.join(covers, target)):
@@ -120,6 +127,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--apply", action="store_true", help="rename the files")
     group.add_argument("--undo", action="store_true", help="revert the last --apply")
+    parser.add_argument("--code", action="store_true", help="add the game code used by GameTDB")
     args = parser.parse_args()
     if not os.path.isdir(args.card):
         sys.exit(f"Not a folder: {args.card}")
@@ -135,7 +143,7 @@ def main():
         print("Previous names restored.")
         return
 
-    moves, skipped = plan(args.card)
+    moves, skipped = plan(args.card, args.code)
     for old, new in moves:
         print(f"{old}  ->  {os.path.basename(new)}")
     for path in skipped:
