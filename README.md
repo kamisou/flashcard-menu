@@ -21,6 +21,16 @@ Check the label and website of your card:
 
 For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS`. The card folders are the same in every language.
 
+## Rename your dumps
+
+`tools/rename_games.py` (Python 3, no extra packages) renames games to `Title (Region).nds`, using the data inside each file. The save and the matching cover follow. Without `--apply` it only shows the plan.
+
+```sh
+python3 tools/rename_games.py /path/to/card
+python3 tools/rename_games.py /path/to/card --apply
+python3 tools/rename_games.py /path/to/card --undo
+```
+
 ## Build
 
 Only Docker is needed. The output is `BOOT.nds`; copy it to the card as `BOOT.NDS`.
