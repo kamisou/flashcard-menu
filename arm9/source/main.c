@@ -1,6 +1,8 @@
 // Cover art game menu. Bottom screen: touch list; top screen: carousel.
 #include "menu.h"
 #include "sounds.h"
+#include "music_left_bin.h"
+#include "music_right_bin.h"
 #include <fat.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -65,6 +67,27 @@ static void on_vblank(void)
 static void play_sound(int id)
 {
     soundPlaySample(sounds[id].data, SoundFormat_16Bit, sounds[id].bytes, SOUND_RATE, 127, 64, false, 0);
+}
+
+#define MUSIC_RATE 22050    // same as tools/gen_music.py
+#define MUSIC_VOLUME 56     // out of 127; the sound effects stay on top
+
+static int music[2];
+
+// IMA ADPCM looped by the hardware, one channel per speaker. The loop starts
+// right after the 4 byte header (loop point 1, in words), and the length given
+// does not include it.
+static void start_music(void)
+{
+    music[0] = soundPlaySample(music_left_bin, SoundFormat_ADPCM, music_left_bin_size - 4,
+                               MUSIC_RATE, MUSIC_VOLUME, 0, true, 1);
+    music[1] = soundPlaySample(music_right_bin, SoundFormat_ADPCM, music_right_bin_size - 4,
+                               MUSIC_RATE, MUSIC_VOLUME, 127, true, 1);
+}
+
+static void stop_music(void)
+{
+    for (int i = 0; i < 2; i++) soundKill(music[i]);
 }
 
 static void read_input(u32 *down, u32 *rep, u32 *released, u32 *held)
@@ -417,6 +440,7 @@ static bool launch(bool force)      // only returns if the game cannot be launch
     if (e == LAUNCH_OK || (e == ENCRYPTED && force)) e = launch_prepare(j);
     if (e != LAUNCH_OK) { show_launch_error(e); return false; }
     library_save_last(j->path);
+    stop_music();
     play_sound(SFX_LAUNCH);
     for (int i = 1; i <= 32; i++) {
         carousel_frame(sel << 8, true, i);
@@ -488,6 +512,7 @@ int main(void)
         while (1) { carousel_frame(0, false, 0); present(); }
     }
     reload(false);
+    start_music();
 
     bool dirty = true, dragging = false, touched_list = false, on_strip = false, caught = false;
     u32 last_frame = 0, last_tick = 0;
