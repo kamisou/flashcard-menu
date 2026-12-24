@@ -1,4 +1,4 @@
-# Cover art menu for R4
+# Flashcard Menu
 
 A Nintendo DS game menu for the R4 SDHC Gold Pro flashcard (r4isdhc.com, 2014 and later). Covers scroll in a carousel on the top screen and a touch list sits on the bottom one.
 
