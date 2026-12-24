@@ -28,10 +28,13 @@ COVERS
    The menu prepares new covers once and opens quickly afterwards.
 
 BUTTONS
-   D-pad     choose              L / R    jump 4
+   D-pad     choose              L / R    previous / next letter
    A         play                Y        toggle favorite
-   X         all / favorites     SELECT   rescan the card
-   Touch also works: one tap selects, another one launches.
+   X         all / fav. / recent SELECT   rescan the card
+   START     random game
+   Touch also works: one tap selects, another one launches. Tap a tab at
+   the top to change lists, or slide along the A-Z strip on the right edge
+   to jump to a letter. "Recent" lists the games you started, newest first.
 
 LIMITS
    - To leave a retail game and return to the menu, turn the DS off and on.

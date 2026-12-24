@@ -19,11 +19,14 @@
 // Tabs and footer
 #define S_ALL               "Todos"
 #define S_FAVORITES           "Favoritos"
+#define S_RECENT              "Recentes"
 #define S_PLAY               "Jogar"
 #define S_FAVORITE            "Favorito"
 #define S_FILTER             "Filtrar"
 #define S_NO_FAVORITES       "Nenhum favorito ainda"
 #define S_NO_FAVORITES_HINT  "Aperte Y em um jogo para marcar."
+#define S_NO_RECENT          "Nada jogado ainda"
+#define S_NO_RECENT_HINT     "Os jogos que você abrir aparecem aqui."
 
 // Message box
 #define S_BUTTONS_CONTINUE    "B  Voltar      A  Abrir mesmo assim"

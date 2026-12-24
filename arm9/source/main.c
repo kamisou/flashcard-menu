@@ -19,10 +19,12 @@ static bool upload_bottom;
 
 static int *order, n_order;        // indices into games[] for the current filter
 static int sel, pos, scroll;      // pos in 1/256 of a game, scroll in 1/16 of a pixel
-static bool favorites_only, follow_selection = true;
+enum { TAB_ALL, TAB_FAVORITES, TAB_RECENT, TABS };
+static int tab;                    // which list is shown
+static bool follow_selection = true;
 static const char *notice[4];       // message box open if notice[0]
 static bool notice_can_continue;
-static int tab_split;              // x where the favorites tab starts
+static int tab_x[TABS + 1];       // x where each tab starts, and where the last one ends
 
 // Input is read in vblank so no tap is lost while a cover loads.
 static volatile u32 e_down, e_repeat, e_up, e_held;
@@ -120,15 +122,52 @@ static bool covers_progress(int done, int total)
     return true;
 }
 
+static int by_recent(const void *a, const void *b)     // most recently played first
+{
+    u32 x = games[*(const int *)a]->played, y = games[*(const int *)b]->played;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+// First entry of each initial letter in the list, for the A-Z strip. Only the
+// alphabetical lists have contiguous letters, so the strip is off for Recent.
+#define MAX_GROUPS 28
+#define STRIP_X 244
+#define STRIP_W 12
+static int grp_key[MAX_GROUPS], grp_start[MAX_GROUPS], n_grp;
+
+static void build_groups(void)
+{
+    n_grp = 0;
+    if (tab == TAB_RECENT) return;
+    for (int i = 0; i < n_order; i++) {
+        int k = library_initial(games[order[i]]);
+        if (!n_grp || grp_key[n_grp - 1] != k) {
+            grp_key[n_grp] = k;
+            grp_start[n_grp++] = i;
+        }
+    }
+    if (n_grp < 2) n_grp = 0;
+}
+
+static int group_of(int index)
+{
+    int g = 0;
+    for (int i = 0; i < n_grp; i++) if (grp_start[i] <= index) g = i;
+    return g;
+}
+
 static void apply_filter(int keep)     // keep: index into games[] to stay selected
 {
     n_order = 0;
     sel = 0;
     for (int i = 0; i < n_games; i++) {
-        if (favorites_only && !games[i]->favorite) continue;
-        if (i == keep) sel = n_order;
+        if (tab == TAB_FAVORITES && !games[i]->favorite) continue;
+        if (tab == TAB_RECENT && !games[i]->played) continue;
         order[n_order++] = i;
     }
+    if (tab == TAB_RECENT) qsort(order, n_order, sizeof *order, by_recent);
+    for (int i = 0; i < n_order; i++) if (order[i] == keep) sel = i;
+    build_groups();
     pos = sel << 8;
     follow_selection = true;
     carousel_list(order, n_order);
@@ -160,18 +199,22 @@ static void draw_footer(void)
 
 static int draw_tab(int x, const char *name, bool active)
 {
-    int l = text_width8(&font_small, name) + 16;
+    int l = text_width8(&font_small, name) + 12;
     if (active) fill_round_rect(&screen, x, 5, l, 17, 8, strong());
-    draw_text8(&screen, &font_small, x + 8, 5, name, active ? WHITE : soft());
+    draw_text8(&screen, &font_small, x + 6, 5, name, active ? WHITE : soft());
     return l;
 }
 
 static void draw_header(void)
 {
     fill_rect(&screen, 0, 0, 256, HEADER_H, paper());
-    int x = 8 + draw_tab(8, S_ALL, !favorites_only);
-    tab_split = x + 2;
-    draw_tab(x + 4, S_FAVORITES, favorites_only);
+    static const char *const names[TABS] = {S_ALL, S_FAVORITES, S_RECENT};
+    int x = 4;
+    for (int i = 0; i < TABS; i++) {
+        tab_x[i] = x;
+        x += draw_tab(x, names[i], i == tab);
+    }
+    tab_x[TABS] = x;
     char s[16];
     time_t t = time(NULL);
     struct tm *h = localtime(&t);
@@ -219,6 +262,35 @@ static bool recolor(int theme)
     return false;
 }
 
+// 3x5 pixel letters, one octal digit per row. Index 26 is '#', 27 is other scripts.
+static const u16 tiny[28] = {
+    025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227, 011152, 055655, 044447, 057755, 065555,
+    025552, 065644, 025573, 065655, 034216, 072222, 055557, 055552, 055775, 055255, 055222, 071247, 057575, 052725};
+
+static void draw_strip(int cur)
+{
+    static u16 px[STRIP_W * AREA];
+    static int s_theme, s_cur = -1, s_n, s_tab;
+    Surface t = {px, STRIP_W, AREA, STRIP_W};
+    if (redraw_all || s_theme != th_gen || s_cur != cur || s_n != n_order || s_tab != tab) {
+        s_theme = th_gen; s_cur = cur; s_n = n_order; s_tab = tab;
+        fill_rect(&t, 0, 0, STRIP_W, AREA, paper());
+        int skip = n_grp > 20;     // too tight for every letter: label every other one
+        for (int i = 0; i < n_grp; i++) {
+            int cy = (2 * i + 1) * AREA / (2 * n_grp);
+            bool on = i == cur;
+            if (on) fill_round_rect(&t, 0, cy - 4, STRIP_W, 9, 4, strong());
+            if (skip && (i & 1) && !on) { fill_rect(&t, 5, cy, 2, 1, soft()); continue; }
+            int k = grp_key[i], g = k == 0 ? 26 : k == 0xFFFF ? 27 : k - 'a';
+            u16 color = on ? WHITE : soft();
+            for (int r = 0; r < 5; r++)
+                for (int c = 0; c < 3; c++)
+                    if ((tiny[g] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, cy - 2 + r, 1, 1, color);
+        }
+    }
+    for (int y = 0; y < AREA; y++) memcpy(area.px + y * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
+}
+
 static void draw_list(void)
 {
     int r = scroll >> 4, bottom = 0;
@@ -239,15 +311,16 @@ static void draw_list(void)
         bottom = y + to;
     }
     if (bottom < AREA) fill_rect(&area, 0, bottom, 256, AREA - bottom, paper());
-    if (n_order * ROW_H > AREA) {
+    if (n_grp) draw_strip(group_of(sel));
+    else if (n_order * ROW_H > AREA) {
         int total = n_order * ROW_H, alt = AREA * AREA / total;
         if (alt < 14) alt = 14;
         int y = r * (AREA - alt) / (total - AREA);
         fill_round_rect(&area, 249, y, 4, alt, 2, soft());
     }
-    if (!n_order && favorites_only) {
-        center_text8(&font_medium, HEADER_H + 46, S_NO_FAVORITES, ink());
-        center_text8(&font_small, HEADER_H + 66, S_NO_FAVORITES_HINT, soft());
+    if (!n_order && tab != TAB_ALL) {
+        center_text8(&font_medium, HEADER_H + 46, tab == TAB_FAVORITES ? S_NO_FAVORITES : S_NO_RECENT, ink());
+        center_text8(&font_small, HEADER_H + 66, tab == TAB_FAVORITES ? S_NO_FAVORITES_HINT : S_NO_RECENT_HINT, soft());
     }
 }
 
@@ -255,14 +328,14 @@ static void draw_list(void)
 static void draw_menu(int minute)
 {
     static int h_sel, h_n, h_minute, h_theme, f_theme;
-    static bool h_favorites;
+    static int h_tab;
     stale = false;
     restyle = 1;
     draw_list();
-    if (redraw_all || h_sel != sel || h_n != n_order || h_favorites != favorites_only ||
+    if (redraw_all || h_sel != sel || h_n != n_order || h_tab != tab ||
         h_minute != minute || recolor(h_theme)) {
         draw_header();
-        h_sel = sel; h_n = n_order; h_favorites = favorites_only; h_minute = minute; h_theme = th_gen;
+        h_sel = sel; h_n = n_order; h_tab = tab; h_minute = minute; h_theme = th_gen;
     }
     if (redraw_all || recolor(f_theme)) { draw_footer(); f_theme = th_gen; }
     redraw_all = false;
@@ -312,6 +385,7 @@ static bool launch(bool force)      // only returns if the game cannot be launch
     if (e == LAUNCH_OK || (e == ENCRYPTED && force)) e = launch_prepare(j);
     if (e != LAUNCH_OK) { show_launch_error(e); return false; }
     library_save_last(j->path);
+    library_mark_played(games[order[sel]]);
     for (int i = 1; i <= 32; i++) {
         carousel_frame(sel << 8, true, i);
         present();
@@ -337,7 +411,7 @@ static void reload(bool rescan)
     int m = -1;
     for (int i = 0; i < n_games; i++) if (!strcmp(games[i]->path, last)) m = i;
     free(last);
-    favorites_only = false;
+    tab = TAB_ALL;
     apply_filter(m);
     scroll = -1;                   // position without animating
 }
@@ -364,18 +438,21 @@ int main(void)
     }
     reload(false);
 
-    bool dirty = true, dragging = false, touched_list = false;
+    bool dirty = true, dragging = false, touched_list = false, on_strip = false;
     int touch_y0 = 0, touch_scroll0 = 0, touch_x = 0, touch_y = 0, minute = -1, theme_wait = 0;
 
     while (1) {
         u32 down, rep, released, held;
         read_input(&down, &rep, &released, &held);
         int sel_antes = sel, scroll_max = n_order * ROW_H > AREA ? (n_order * ROW_H - AREA) << 4 : 0;
-        bool play = false, fav_pressed = false, toggle = false;
+        bool play = false, fav_pressed = false;
+        int new_tab = -1;
 
         if (down & KEY_TOUCH) {
             touch_x = touch_px; touch_y = touch_y0 = touch_py; touch_scroll0 = scroll;
             touched_list = !notice[0] && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
+            on_strip = touched_list && n_grp && touch_x >= STRIP_X - 6;
+            if (on_strip) touched_list = false;
             dragging = false;
         } else if (held & KEY_TOUCH) {
             touch_x = touch_px; touch_y = touch_py;
@@ -402,8 +479,24 @@ int main(void)
             if (n_order) {
                 if (rep & (KEY_DOWN | KEY_RIGHT)) sel++;
                 if (rep & (KEY_UP | KEY_LEFT)) sel--;
-                if (rep & KEY_R) sel += 4;
-                if (rep & KEY_L) sel -= 4;
+                if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
+                    int g = (touch_y - HEADER_H) * n_grp / AREA;
+                    sel = grp_start[g < 0 ? 0 : g >= n_grp ? n_grp - 1 : g];
+                }
+                if (tab == TAB_RECENT) {        // no letters here: step by 4
+                    if (rep & KEY_R) sel += 4;
+                    if (rep & KEY_L) sel -= 4;
+                } else if (down & (KEY_L | KEY_R)) {   // jump to the previous/next initial letter
+                    int g = library_initial(games[order[sel]]);
+                    if (down & KEY_R) {
+                        while (sel < n_order - 1 && library_initial(games[order[sel]]) == g) sel++;
+                    } else {
+                        while (sel > 0 && library_initial(games[order[sel]]) == g) sel--;
+                        // land on the first game of that previous group
+                        int g2 = library_initial(games[order[sel]]);
+                        while (sel > 0 && library_initial(games[order[sel - 1]]) == g2) sel--;
+                    }
+                }
                 // wrap only on the first press, so holding the button stops at the end
                 if (sel < 0) sel = (down & (KEY_UP | KEY_LEFT)) && sel_antes == 0 ? n_order - 1 : 0;
                 if (sel >= n_order) sel = (down & (KEY_DOWN | KEY_RIGHT)) && sel_antes == n_order - 1 ? 0 : n_order - 1;
@@ -412,19 +505,27 @@ int main(void)
                     if (i < n_order) { if (i == sel) play = true; else sel = i; }
                 }
             }
-            if (tap && touch_y0 < HEADER_H && touch_x < 150) toggle = (touch_x >= tab_split) != favorites_only;
+            if (tap && touch_y0 < HEADER_H && touch_x >= tab_x[0] && touch_x < tab_x[TABS])
+                for (int i = 0; i < TABS; i++)
+                    if (touch_x >= tab_x[i] && touch_x < tab_x[i + 1] && i != tab) { new_tab = i; break; }
             if (tap && touch_y0 >= 192 - FOOTER_H) {
                 if (touch_x < 80) play = true;
                 else if (touch_x < 170) fav_pressed = true;
-                else toggle = true;
+                else new_tab = (tab + 1) % TABS;
             }
             if (down & KEY_A) play = true;
             if (down & KEY_Y) fav_pressed = true;
-            if (down & KEY_X) toggle = true;
+            if (down & KEY_X) new_tab = (tab + 1) % TABS;
             if (down & KEY_SELECT) { reload(true); dirty = true; continue; }
-            if (toggle) {
+            if ((down & KEY_START) && n_order > 1) {   // random game from the current list
+                static bool seeded;
+                if (!seeded) { srand(time(NULL) ^ (touch_x << 8) ^ sel); seeded = true; }
+                int r = rand() % (n_order - 1);
+                sel = r >= sel ? r + 1 : r;            // never the one already selected
+            }
+            if (new_tab >= 0) {
                 int m = n_order ? order[sel] : -1;
-                favorites_only = !favorites_only;
+                tab = new_tab;
                 apply_filter(m);
                 sel_antes = sel;
                 dirty = true;
@@ -432,7 +533,7 @@ int main(void)
                 Game *j = games[order[sel]];
                 j->favorite = !j->favorite;
                 library_save_favorites();
-                if (favorites_only) {
+                if (tab == TAB_FAVORITES) {
                     int neighbor = sel + 1 < n_order ? order[sel + 1] : sel ? order[sel - 1] : -1;
                     apply_filter(neighbor);
                     sel_antes = sel;

@@ -10,6 +10,7 @@
 #define INDEX_FILE    DIR_MENU "/library.bin"
 #define FAVORITES_FILE DIR_MENU "/favorites.txt"
 #define LAST_FILE    DIR_MENU "/last.txt"
+#define RECENT_FILE  DIR_MENU "/recent.txt"
 #define MAGIC        0x31424C4D  // "MLB1"
 #define MAX_DEPTH     5
 
@@ -47,6 +48,15 @@ static u16 base(u16 c)
     if (c >= 'A' && c <= 'Z') return c + 32;
     if (c >= 0xC0 && c <= 0xFF) return accents[c - 0xC0];
     return c;
+}
+
+// Initial-letter group used by L/R: 0 = digits/symbols, 'a'..'z', 0xFFFF = other scripts.
+// Monotonic with the sort order, so each group is a contiguous run in the list.
+int library_initial(const Game *j)
+{
+    u16 c = base(j->title[0]);
+    if (c >= 'a' && c <= 'z') return c;
+    return c < 'a' ? 0 : 0xFFFF;
 }
 
 static int compare(const void *a, const void *b)
@@ -193,6 +203,7 @@ static void read_index(void)
             if (fread(j->path, 1, size, f) != size) { free(j->path); free(j); break; }
             j->path[size] = 0;
             j->favorite = false;
+            j->played = 0;
             old_games[n_old++] = j;
         }
     fclose(f);
@@ -226,6 +237,46 @@ static void read_favorites(void)
     fclose(f);
 }
 
+static u32 last_played;     // highest sequence number in use
+
+// recent.txt: one "number<TAB>path" per line
+static void read_recent(void)
+{
+    last_played = 0;
+    FILE *f = fopen(RECENT_FILE, "r");
+    if (!f) return;
+    char *l = malloc(540);
+    while (l && fgets(l, 540, f)) {
+        l[strcspn(l, "\r\n")] = 0;
+        char *tab = strchr(l, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        u32 n = strtoul(l, NULL, 10);
+        for (int i = 0; i < n_games; i++)
+            if (!strcmp(games[i]->path, tab + 1)) {
+                games[i]->played = n;
+                if (n > last_played) last_played = n;
+            }
+    }
+    free(l);
+    fclose(f);
+}
+
+static void save_recent(void)
+{
+    FILE *f = fopen(RECENT_FILE, "w");
+    if (!f) return;
+    for (int i = 0; i < n_games; i++)
+        if (games[i]->played) fprintf(f, "%lu\t%s\n", (unsigned long)games[i]->played, games[i]->path);
+    fclose(f);
+}
+
+void library_mark_played(Game *j)
+{
+    j->played = ++last_played;
+    save_recent();
+}
+
 void library_load(bool rescan, void (*progress)(int))
 {
     mkdir(DIR_MENU, 0777);
@@ -246,6 +297,7 @@ void library_load(bool rescan, void (*progress)(int))
     qsort(games, n_games, sizeof *games, compare);
     if (changed) save_index();
     read_favorites();
+    read_recent();
 }
 
 void library_save_favorites(void)
