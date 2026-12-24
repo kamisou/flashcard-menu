@@ -23,7 +23,6 @@
 #define S_PLAY               "Jogar"
 #define S_OPEN               "Abrir"
 #define S_FAVORITE            "Favorito"
-#define S_FILTER             "Filtrar"
 #define S_NO_FAVORITES       "Nenhum favorito ainda"
 #define S_NO_FAVORITES_HINT  "Aperte Y em um jogo para marcar."
 #define S_NO_GAMES           "Nenhum jogo de DS"

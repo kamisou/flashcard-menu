@@ -12,6 +12,11 @@
 #define ROW_H   36
 #define AREA    (192 - HEADER_H - FOOTER_H)
 
+// Touch scrolling, in 1/16 of a pixel per frame.
+#define FLING_MIN  32    // a slower release does not keep scrolling
+#define FLING_MAX  160
+#define BUMP       96    // D-pad pressed against an end of the list
+
 static u16 *px_screen;
 static Surface screen, area;            // scrollable clip of the list
 static u16 *vram_bottom;
@@ -19,6 +24,8 @@ static bool upload_bottom;
 
 static int *order, n_order;        // indices into games[] for the current filter
 static int sel, pos, scroll;      // pos in 1/256 of a game, scroll in 1/16 of a pixel
+static int vel;                    // scroll speed left after the finger is lifted
+static bool snap;                  // jump to the selection without animating
 enum { TAB_ALL, TAB_FAVORITES, TAB_EMULATORS, TABS };
 static int tab;                    // which list is shown
 static bool follow_selection = true;
@@ -29,9 +36,13 @@ static int tab_x[TABS + 1];       // x where each tab starts, and where the last
 // Input is read in vblank so no tap is lost while a cover loads.
 static volatile u32 e_down, e_repeat, e_up, e_held;
 static volatile int touch_px, touch_py;
+static volatile int touch_vel;     // how fast the finger moves the list
+static volatile u32 frames;
 
 static void on_vblank(void)
 {
+    static int trail[4], n_trail;  // last heights of the finger
+    frames++;
     scanKeys();
     e_down |= keysDown();
     e_repeat |= keysDownRepeat();
@@ -40,7 +51,13 @@ static void on_vblank(void)
     if (e_held & KEY_TOUCH) {
         touchPosition t;
         touchRead(&t);
-        if (t.px || t.py) { touch_px = t.px; touch_py = t.py; }
+        if (keysDown() & KEY_TOUCH) n_trail = 0;
+        if (t.px || t.py) {
+            touch_px = t.px; touch_py = t.py;
+            if (n_trail == 4) memmove(trail, trail + 1, --n_trail * sizeof *trail);
+            trail[n_trail++] = t.py;
+            touch_vel = n_trail > 1 ? (trail[0] - t.py) * 16 / (n_trail - 1) : 0;
+        }
     }
 }
 
@@ -122,32 +139,42 @@ static bool covers_progress(int done, int total)
     return true;
 }
 
-// First entry of each initial letter in the list, for the A-Z strip. The strip
-// is off for the emulators: there are only a few and they are not alphabetical.
-#define MAX_GROUPS 28
+// A-Z strip: always the same letters, grayed out when the list has no game with
+// them. It is off for the emulators: they are not alphabetical.
+#define LETTERS 28      // '#', 'a'..'z' and other scripts
 #define STRIP_X 244
 #define STRIP_W 12
-static int grp_key[MAX_GROUPS], grp_start[MAX_GROUPS], n_grp;
+#define STRIP_H (192 - HEADER_H)   // down over the footer, so every letter fits
+static int letter_start[LETTERS];  // first entry of each letter in the list, -1 if none
+static int n_letters;              // 0: no strip
+static bool strip_changed;
 
-static void build_groups(void)
+static int letter_of(const Game *j)
 {
-    n_grp = 0;
-    if (tab == TAB_EMULATORS) return;
-    for (int i = 0; i < n_order; i++) {
-        int k = library_initial(games[order[i]]);
-        if (!n_grp || grp_key[n_grp - 1] != k) {
-            grp_key[n_grp] = k;
-            grp_start[n_grp++] = i;
-        }
-    }
-    if (n_grp < 2) n_grp = 0;
+    int k = library_initial(j);
+    return k == 0 ? 0 : k == 0xFFFF ? 27 : k - 'a' + 1;
 }
 
-static int group_of(int index)
+static void build_letters(void)
 {
-    int g = 0;
-    for (int i = 0; i < n_grp; i++) if (grp_start[i] <= index) g = i;
-    return g;
+    strip_changed = true;
+    n_letters = 0;
+    if (tab == TAB_EMULATORS) return;
+    n_letters = 27;          // the last one only if the card has such a title
+    for (int i = 0; i < n_games; i++)
+        if (!games[i]->system && letter_of(games[i]) == 27) n_letters = LETTERS;
+    for (int i = 0; i < LETTERS; i++) letter_start[i] = -1;
+    for (int i = 0; i < n_order; i++) {
+        int l = letter_of(games[order[i]]);
+        if (letter_start[l] < 0) letter_start[l] = i;
+    }
+}
+
+// Entry to select for a touch on letter l: its own, else the next, else the last.
+static int letter_target(int l)
+{
+    for (int i = l; i < n_letters; i++) if (letter_start[i] >= 0) return letter_start[i];
+    return n_order - 1;
 }
 
 static void apply_filter(int keep)     // keep: index into games[] to stay selected
@@ -161,7 +188,7 @@ static void apply_filter(int keep)     // keep: index into games[] to stay selec
         order[n_order++] = i;
     }
     for (int i = 0; i < n_order; i++) if (order[i] == keep) sel = i;
-    build_groups();
+    build_letters();
     pos = sel << 8;
     follow_selection = true;
     carousel_list(order, n_order);
@@ -183,13 +210,13 @@ static bool emulator_selected(void) { return n_order && games[order[sel]]->syste
 
 static void draw_footer(void)
 {
-    const char *const labels[3] = {emulator_selected() ? S_OPEN : S_PLAY, S_FAVORITE, S_FILTER};
-    static const char *const keys[3] = {"A", "Y", "X"};
+    const char *const labels[2] = {emulator_selected() ? S_OPEN : S_PLAY, S_FAVORITE};
+    static const char *const keys[2] = {"A", "Y"};
     fill_rect(&screen, 0, 192 - FOOTER_H, 256, FOOTER_H, paper());
     int total = 0;
-    for (int i = 0; i < 3; i++) total += draw_button(0, keys[i], labels[i], true);
-    int gap = (256 - total) / 4, x = gap;
-    for (int i = 0; i < 3; i++) x += draw_button(x, keys[i], labels[i], false) + gap;
+    for (int i = 0; i < 2; i++) total += draw_button(0, keys[i], labels[i], true);
+    int gap = (256 - total) / 3, x = gap;
+    for (int i = 0; i < 2; i++) x += draw_button(x, keys[i], labels[i], false) + gap;
 }
 
 static int draw_tab(int x, const char *name, bool active, int room)
@@ -267,34 +294,36 @@ static const u16 tiny[28] = {
     025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227, 011152, 055655, 044447, 057755, 065555,
     025552, 065644, 025573, 065655, 034216, 072222, 055557, 055552, 055775, 055255, 055222, 071247, 057575, 052725};
 
-static void draw_strip(int cur)
+static void draw_strip(void)
 {
-    static u16 px[STRIP_W * AREA];
-    static int s_theme, s_cur = -1, s_n, s_tab;
-    Surface t = {px, STRIP_W, AREA, STRIP_W};
-    if (redraw_all || s_theme != th_gen || s_cur != cur || s_n != n_order || s_tab != tab) {
-        s_theme = th_gen; s_cur = cur; s_n = n_order; s_tab = tab;
-        fill_rect(&t, 0, 0, STRIP_W, AREA, paper());
-        int skip = n_grp > 20;     // too tight for every letter: label every other one
-        for (int i = 0; i < n_grp; i++) {
-            int cy = (2 * i + 1) * AREA / (2 * n_grp);
+    static u16 px[STRIP_W * STRIP_H];
+    static int s_theme, s_cur;
+    int cur = n_order ? letter_of(games[order[sel]]) : -1;
+    Surface t = {px, STRIP_W, STRIP_H, STRIP_W};
+    if (strip_changed || s_theme != th_gen || s_cur != cur) {
+        strip_changed = false; s_theme = th_gen; s_cur = cur;
+        fill_rect(&t, 0, 0, STRIP_W, STRIP_H, paper());
+        u16 gray = blend(paper(), soft(), 11);
+        for (int i = 0; i < n_letters; i++) {
+            int cy = (2 * i + 1) * STRIP_H / (2 * n_letters);
             bool on = i == cur;
-            if (on) fill_round_rect(&t, 0, cy - 4, STRIP_W, 9, 4, strong());
-            if (skip && (i & 1) && !on) { fill_rect(&t, 5, cy, 2, 1, soft()); continue; }
-            int k = grp_key[i], g = k == 0 ? 26 : k == 0xFFFF ? 27 : k - 'a';
-            u16 color = on ? WHITE : soft();
+            if (on) fill_round_rect(&t, 0, cy - 3, STRIP_W, 7, 3, strong());
+            int g = i == 0 ? 26 : i == 27 ? 27 : i - 1;
+            u16 color = on ? WHITE : letter_start[i] >= 0 ? ink() : gray;
             for (int r = 0; r < 5; r++)
                 for (int c = 0; c < 3; c++)
                     if ((tiny[g] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, cy - 2 + r, 1, 1, color);
         }
     }
-    for (int y = 0; y < AREA; y++) memcpy(area.px + y * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
+    for (int y = 0; y < STRIP_H; y++)
+        memcpy(screen.px + (HEADER_H + y) * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
 }
 
 static void draw_list(void)
 {
-    int r = scroll >> 4, bottom = 0;
-    for (int i = r / ROW_H; i < n_order; i++) {
+    int r = scroll >> 4, bottom = 0;    // r < 0: pulled down past the first game
+    if (r < 0) fill_rect(&area, 0, 0, 256, -r, paper());
+    for (int i = r > 0 ? r / ROW_H : 0; i < n_order; i++) {
         int y = i * ROW_H - r;
         if (y >= AREA) break;
         Row *row = &rows[i % ROWS];
@@ -311,11 +340,11 @@ static void draw_list(void)
         bottom = y + to;
     }
     if (bottom < AREA) fill_rect(&area, 0, bottom, 256, AREA - bottom, paper());
-    if (n_grp) draw_strip(group_of(sel));
-    else if (n_order * ROW_H > AREA) {
+    if (!n_letters && n_order * ROW_H > AREA) {
         int total = n_order * ROW_H, alt = AREA * AREA / total;
         if (alt < 14) alt = 14;
         int y = r * (AREA - alt) / (total - AREA);
+        y = y < 0 ? 0 : y > AREA - alt ? AREA - alt : y;
         fill_round_rect(&area, 249, y, 4, alt, 2, soft());
     }
     if (!n_order) {
@@ -342,6 +371,7 @@ static void draw_menu(int minute)
     if (redraw_all || f_emulator != emulator_selected() || recolor(f_theme)) {
         draw_footer(); f_theme = th_gen; f_emulator = emulator_selected();
     }
+    if (n_letters) draw_strip();   // last: it goes over the rows and the footer
     redraw_all = false;
 }
 
@@ -397,6 +427,24 @@ static bool launch(bool force)      // only returns if the game cannot be launch
     launch_run();
 }
 
+// One frame of the list moving with no finger on it.
+static void coast(int max)
+{
+    int edge = scroll < 0 ? 0 : scroll > max ? max : scroll;
+    if (scroll == edge) {
+        scroll += vel;
+        vel = vel * 15 / 16;                 // friction
+        if (abs(vel) < 8) vel = 0;
+        return;
+    }
+    // past an end: the spring brakes what is left of the movement and pulls back
+    vel = vel * 5 / 8;
+    if ((edge > scroll) == (vel > 0)) vel = 0;
+    scroll += vel;
+    int d = edge - scroll;
+    scroll += d / 6 + (d > 0 ? 1 : -1);
+}
+
 static void reload(bool rescan)
 {
     char *last = malloc(520);
@@ -416,7 +464,7 @@ static void reload(bool rescan)
     free(last);
     tab = m >= 0 && games[m]->system ? TAB_EMULATORS : TAB_ALL;
     apply_filter(m);
-    scroll = -1;                   // position without animating
+    snap = true;
 }
 
 int main(void)
@@ -441,7 +489,8 @@ int main(void)
     }
     reload(false);
 
-    bool dirty = true, dragging = false, touched_list = false, on_strip = false;
+    bool dirty = true, dragging = false, touched_list = false, on_strip = false, caught = false;
+    u32 last_frame = 0;
     int touch_y0 = 0, touch_scroll0 = 0, touch_x = 0, touch_y = 0, minute = -1, theme_wait = 0;
 
     while (1) {
@@ -452,23 +501,30 @@ int main(void)
         int new_tab = -1;
 
         if (down & KEY_TOUCH) {
-            touch_x = touch_px; touch_y = touch_y0 = touch_py; touch_scroll0 = scroll;
-            touched_list = !notice[0] && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
-            on_strip = touched_list && n_grp && touch_x >= STRIP_X - 6;
-            if (on_strip) touched_list = false;
+            touch_x = touch_px; touch_y = touch_y0 = touch_py;
+            on_strip = !notice[0] && n_letters && touch_x >= STRIP_X - 6 && touch_y >= HEADER_H;
+            touched_list = !notice[0] && !on_strip && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
+            caught = touched_list && vel;      // this touch only stops the list
+            vel = 0;
+            // undo the resistance, in case the list is caught past an end
+            touch_scroll0 = scroll < 0 ? scroll * 3 : scroll > scroll_max ? scroll_max + (scroll - scroll_max) * 3 : scroll;
             dragging = false;
         } else if (held & KEY_TOUCH) {
             touch_x = touch_px; touch_y = touch_py;
             if (touched_list && abs(touch_y - touch_y0) > 5) dragging = true;
             if (dragging) {
                 follow_selection = false;
-                scroll = touch_scroll0 + ((touch_y0 - touch_y) << 4);
-                if (scroll < 0) scroll = 0;
-                if (scroll > scroll_max) scroll = scroll_max;
+                int to = touch_scroll0 + (touch_y0 - touch_y) * 16;
+                // past an end the list follows only a third of the finger
+                scroll = to < 0 ? to / 3 : to > scroll_max ? scroll_max + (to - scroll_max) / 3 : to;
                 dirty = true;
             }
         }
         bool tap = (released & KEY_TOUCH) && !dragging;
+        if ((released & KEY_TOUCH) && dragging) {
+            int v = touch_vel;
+            vel = abs(v) < FLING_MIN ? 0 : v > FLING_MAX ? FLING_MAX : v < -FLING_MAX ? -FLING_MAX : v;
+        }
 
         if (notice[0]) {
             bool go_back = (down & KEY_B) || (!notice_can_continue && (down & KEY_A)) ||
@@ -480,18 +536,18 @@ int main(void)
             if (down & (KEY_A | KEY_SELECT)) reload(true);
         } else {
             if (n_order) {
-                if (rep & (KEY_DOWN | KEY_RIGHT)) sel++;
-                if (rep & (KEY_UP | KEY_LEFT)) sel--;
+                if (rep & KEY_DOWN) sel++;
+                if (rep & KEY_UP) sel--;
                 if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
-                    int g = (touch_y - HEADER_H) * n_grp / AREA;
-                    sel = grp_start[g < 0 ? 0 : g >= n_grp ? n_grp - 1 : g];
+                    int l = (touch_y - HEADER_H) * n_letters / STRIP_H;
+                    sel = letter_target(l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l);
                 }
                 if (tab == TAB_EMULATORS) {     // no letters here: one by one
-                    if (rep & KEY_R) sel++;
-                    if (rep & KEY_L) sel--;
-                } else if (down & (KEY_L | KEY_R)) {   // jump to the previous/next initial letter
+                    if (rep & KEY_RIGHT) sel++;
+                    if (rep & KEY_LEFT) sel--;
+                } else if (down & (KEY_LEFT | KEY_RIGHT)) {   // jump to the previous/next initial letter
                     int g = library_initial(games[order[sel]]);
-                    if (down & KEY_R) {
+                    if (down & KEY_RIGHT) {
                         while (sel < n_order - 1 && library_initial(games[order[sel]]) == g) sel++;
                     } else {
                         while (sel > 0 && library_initial(games[order[sel]]) == g) sel--;
@@ -500,25 +556,31 @@ int main(void)
                         while (sel > 0 && library_initial(games[order[sel - 1]]) == g2) sel--;
                     }
                 }
-                // wrap only on the first press, so holding the button stops at the end
-                if (sel < 0) sel = (down & (KEY_UP | KEY_LEFT)) && sel_antes == 0 ? n_order - 1 : 0;
-                if (sel >= n_order) sel = (down & (KEY_DOWN | KEY_RIGHT)) && sel_antes == n_order - 1 ? 0 : n_order - 1;
-                if (tap && touched_list) {
-                    int i = ((scroll >> 4) + touch_y - HEADER_H) / ROW_H;
-                    if (i < n_order) { if (i == sel) play = true; else sel = i; }
+                if (sel < 0) sel = 0;
+                if (sel >= n_order) sel = n_order - 1;
+                // pressed against an end: bump into it, or bring the view back to it
+                int push = (down & (KEY_UP | KEY_LEFT)) && sel_antes == 0 ? -1 :
+                           (down & (KEY_DOWN | KEY_RIGHT)) && sel_antes == n_order - 1 ? 1 : 0;
+                if (push) {
+                    follow_selection = scroll != (push < 0 ? 0 : scroll_max);
+                    if (!follow_selection) vel = push * BUMP;
+                }
+                if (tap && touched_list && !caught) {
+                    int y = (scroll >> 4) + touch_y - HEADER_H, i = y / ROW_H;
+                    if (y >= 0 && i < n_order) { if (i == sel) play = true; else sel = i; }
                 }
             }
             if (tap && touch_y0 < HEADER_H && touch_x >= tab_x[0] && touch_x < tab_x[TABS])
                 for (int i = 0; i < TABS; i++)
                     if (touch_x >= tab_x[i] && touch_x < tab_x[i + 1] && i != tab) { new_tab = i; break; }
-            if (tap && touch_y0 >= 192 - FOOTER_H) {
-                if (touch_x < 80) play = true;
-                else if (touch_x < 170) fav_pressed = true;
-                else new_tab = (tab + 1) % TABS;
+            if (tap && !on_strip && touch_y0 >= 192 - FOOTER_H) {
+                if (touch_x < 128) play = true;
+                else fav_pressed = true;
             }
             if (down & KEY_A) play = true;
             if (down & KEY_Y) fav_pressed = true;
-            if (down & KEY_X) new_tab = (tab + 1) % TABS;
+            if (down & KEY_L) new_tab = (tab + TABS - 1) % TABS;
+            if (down & KEY_R) new_tab = (tab + 1) % TABS;
             if (down & KEY_SELECT) { reload(true); dirty = true; continue; }
             if ((down & KEY_START) && n_order > 1) {   // random game from the current list
                 static bool seeded;
@@ -558,13 +620,22 @@ int main(void)
         if (abs(remaining) > 6 * 256) pos = (sel << 8) - (remaining > 0 ? 6 : -6) * 256, remaining = (sel << 8) - pos;
         if (abs(remaining) < 6) pos = sel << 8; else pos += remaining / 5 + (remaining > 0 ? 1 : -1);
         scroll_max = n_order * ROW_H > AREA ? (n_order * ROW_H - AREA) << 4 : 0;
+        int elapsed = frames - last_frame;   // same speed if a frame runs late
+        last_frame += elapsed;
         if (follow_selection) {
+            vel = 0;
             int target = (sel * ROW_H + ROW_H / 2 - AREA / 2) << 4;
             if (target > scroll_max) target = scroll_max;
             if (target < 0) target = 0;
             int d = target - scroll;
-            if (scroll < 0 || abs(d) < 8) { if (d) dirty = true; scroll = target; }
+            if (snap || abs(d) < 8) { if (d) dirty = true; scroll = target; }
             else { scroll += d / 4 + (d > 0 ? 1 : -1); dirty = true; }
+            snap = false;
+        } else if (!((held & KEY_TOUCH) && touched_list)) {
+            for (int i = 0; i < elapsed && i < 4 && (vel || scroll < 0 || scroll > scroll_max); i++) {
+                coast(scroll_max);
+                dirty = true;
+            }
         }
 
         carousel_frame(pos, abs(remaining) < 420, 0);

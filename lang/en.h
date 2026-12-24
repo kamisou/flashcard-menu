@@ -23,7 +23,6 @@
 #define S_PLAY               "Play"
 #define S_OPEN               "Open"
 #define S_FAVORITE            "Favorite"
-#define S_FILTER             "Filter"
 #define S_NO_FAVORITES       "No favorites yet"
 #define S_NO_FAVORITES_HINT  "Press Y on a game to add it."
 #define S_NO_GAMES           "No DS games yet"

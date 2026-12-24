@@ -36,10 +36,10 @@ COVERS
    The menu prepares new covers once and opens quickly afterwards.
 
 BUTTONS
-   D-pad     choose              L / R    previous / next letter
-   A         play                Y        toggle favorite
-   X         all / fav. / emulators SELECT   rescan the card
-   START     random game
+   Up / Down    choose           Left / Right  previous / next letter
+   A            play             Y             toggle favorite
+   L / R        previous / next tab
+   START        random game      SELECT        rescan the card
    Touch also works: one tap selects, another one launches. Tap a tab at
    the top to change lists, or slide along the A-Z strip on the right edge
    to jump to a letter.
