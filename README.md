@@ -23,7 +23,7 @@ For a Portuguese menu, replace `BOOT.NDS` with `builds/pt/BOOT.NDS`. The card fo
 
 ## Rename your dumps
 
-`tools/rename_games.py` (Python 3, no extra packages) renames games to `Title (Region).nds`, using the data inside each file. The save and the matching cover follow. Without `--apply` it only shows the plan. Add `--code` to include the code GameTDB uses for covers, as in `Title (USA) [AMCE].nds`.
+`tools/rename_games.py` (Python 3, no extra packages) renames games to `Title (Region).nds`, using the data inside each file. The save and the matching cover follow. Without `--apply` it only shows the plan.
 
 ```sh
 python3 tools/rename_games.py /path/to/card
