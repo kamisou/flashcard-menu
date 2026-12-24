@@ -2,7 +2,7 @@
 
 A Nintendo DS game menu for the R4 SDHC Gold Pro flashcard (r4isdhc.com, 2014 and later). Covers scroll in a carousel on the top screen and a touch list sits on the bottom one.
 
-![Preview of the English build](docs/preview.png)
+![Preview of the menu with sample games](docs/preview.png)
 
 **Status:** tested on the melonDS emulator and on a DS Lite with an R4 flashcard. License: [MIT](LICENSE).
 
