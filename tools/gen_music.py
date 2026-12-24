@@ -8,7 +8,7 @@ import os, struct, sys, wave
 import numpy as np
 
 SYNTH_RATE = 32728     # rate the instruments are designed at
-RATE = 32728           # rate stored in the ROM (MUSIC_RATE in main.c)
+RATE = 22050           # rate stored in the ROM (MUSIC_RATE in main.c)
 BPM, BARS = 112, 18
 STEP = 60 / BPM / 4    # one 16th note, in seconds
 N = int(round(BARS * 16 * STEP * SYNTH_RATE))
