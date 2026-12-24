@@ -5,7 +5,11 @@ Back up everything on the SD card. Above all, keep the original R4.dat file.
 The card must be formatted as FAT32 (not exFAT).
 
 1. TEST WITHOUT REPLACING ANYTHING
-   Copy everything in "sd-card" to the root of the card, EXCEPT r4.dat.
+   Get BOOT.NDS: download it from the latest build in the repository's
+   "Actions" tab (artifact "boot": BOOT-en.nds or BOOT-pt.nds), or build your
+   own with ./build.sh (see README). Rename it to BOOT.NDS.
+   Copy everything in "sd-card" to the root of the card, EXCEPT r4.dat, and
+   put BOOT.NDS in the root as well.
    Turn on the DS, open the current R4 menu and launch BOOT.NDS.
 
 2. MAKE THE MENU OPEN BY ITSELF
