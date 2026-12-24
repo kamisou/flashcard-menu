@@ -145,14 +145,11 @@ static bool covers_progress(int done, int total)
     return true;
 }
 
-// A-Z strip: only the letters the list has, at a fixed spacing and centered on
-// the screen. It is off for the emulators: they are not alphabetical.
+// A-Z strip: only the letters the list has, centered beside the rows. It is off for the emulators: they are not alphabetical.
 #define LETTERS 27      // 'a'..'z', then '*' for all that is not a latin letter
 #define STRIP_X 244
 #define STRIP_W 12
 #define CELL    7                  // height of each letter
-#define STRIP_H (LETTERS * CELL)   // the column it may take
-#define STRIP_Y ((192 - STRIP_H) / 2)
 static int letter_key[LETTERS];    // letters in the list, in order
 static int letter_start[LETTERS];  // first entry of each one
 static int n_letters;              // 0: no strip
@@ -179,8 +176,9 @@ static void build_letters(void)
     if (n_letters < 2) n_letters = 0;
 }
 
-// Height of the first letter inside the column.
-static int letters_top(void) { return (STRIP_H - n_letters * CELL) / 2; }
+// Height the letters take in the list area: a fixed spacing while they fit,
+// squeezed after that.
+static int letters_height(void) { return n_letters * CELL < AREA ? n_letters * CELL : AREA; }
 
 static void apply_filter(int keep)     // keep: index into games[] to stay selected
 {
@@ -247,7 +245,7 @@ static void draw_header(void)
     char s[16];
     // the tabs stop before the widest counter, so they do not change as it does
     sprintf(s, "%d/%d", n_games, n_games);
-    int end = STRIP_X - 4 - text_width8(&font_small, s) - 3, x = 4;
+    int end = 248 - text_width8(&font_small, s) - 3, x = 4;
     for (int i = 0; i < TABS; i++) {
         tab_x[i] = x;
         x += draw_tab(x, names[i], i == tab, end - x);
@@ -255,7 +253,7 @@ static void draw_header(void)
     tab_x[TABS] = x;
     if (n_order) {
         sprintf(s, "%d/%d", sel + 1, n_order);
-        draw_text8(&screen, &font_small, STRIP_X - 4 - text_width8(&font_small, s), 5, s, soft());
+        draw_text8(&screen, &font_small, 248 - text_width8(&font_small, s), 5, s, soft());
     }
 }
 
@@ -302,25 +300,27 @@ static const u16 tiny[LETTERS] = {
 
 static void draw_strip(void)
 {
-    static u16 px[STRIP_W * STRIP_H];
+    static u16 px[STRIP_W * AREA];
     static int s_theme, s_cur;
     int cur = n_order ? letter_of(games[order[sel]]) : -1;
-    Surface t = {px, STRIP_W, STRIP_H, STRIP_W};
+    Surface t = {px, STRIP_W, AREA, STRIP_W};
     if (strip_changed || s_theme != th_gen || s_cur != cur) {
         strip_changed = false; s_theme = th_gen; s_cur = cur;
-        fill_rect(&t, 0, 0, STRIP_W, STRIP_H, paper());   // the margins are header and footer
+        fill_rect(&t, 0, 0, STRIP_W, AREA, paper());
+        int h = letters_height(), top = (AREA - h) / 2;
+        bool skip = n_letters * CELL > AREA;   // too tight for every letter: label every other one
         for (int i = 0; i < n_letters; i++) {
-            int y = letters_top() + i * CELL, k = letter_key[i];
+            int cy = top + (2 * i + 1) * h / (2 * n_letters), k = letter_key[i];
             bool on = k == cur;
-            if (on) fill_round_rect(&t, 0, y, STRIP_W, CELL, 3, strong());
+            if (on) fill_round_rect(&t, 0, cy - 3, STRIP_W, CELL, 3, strong());
+            if (skip && (i & 1) && !on) { fill_rect(&t, 5, cy, 2, 1, soft()); continue; }
             u16 color = on ? WHITE : soft();
             for (int r = 0; r < 5; r++)
                 for (int c = 0; c < 3; c++)
-                    if ((tiny[k] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, y + 1 + r, 1, 1, color);
+                    if ((tiny[k] >> (3 * (4 - r) + (2 - c))) & 1) fill_rect(&t, 4 + c, cy - 2 + r, 1, 1, color);
         }
     }
-    for (int y = 0; y < STRIP_H; y++)
-        memcpy(screen.px + (STRIP_Y + y) * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
+    for (int y = 0; y < AREA; y++) memcpy(area.px + y * 256 + STRIP_X, px + y * STRIP_W, STRIP_W * 2);
 }
 
 static void draw_list(void)
@@ -344,7 +344,8 @@ static void draw_list(void)
         bottom = y + to;
     }
     if (bottom < AREA) fill_rect(&area, 0, bottom, 256, AREA - bottom, paper());
-    if (!n_letters && n_order * ROW_H > AREA) {
+    if (n_letters) draw_strip();
+    else if (n_order * ROW_H > AREA) {
         int total = n_order * ROW_H, alt = AREA * AREA / total;
         if (alt < 14) alt = 14;
         int y = r * (AREA - alt) / (total - AREA);
@@ -362,7 +363,7 @@ static void draw_list(void)
 // Header and footer are only drawn when what they show changes.
 static void draw_menu(int minute)
 {
-    static int h_sel, h_n, f_minute, f_letters, h_theme, f_theme;
+    static int h_sel, h_n, f_minute, h_theme, f_theme;
     static int h_tab, f_emulator;
     stale = false;
     restyle = 1;
@@ -371,12 +372,9 @@ static void draw_menu(int minute)
         draw_header();
         h_sel = sel; h_n = n_order; h_tab = tab; h_theme = th_gen;
     }
-    if (redraw_all || f_emulator != emulator_selected() || f_minute != minute ||
-        f_letters != n_letters || recolor(f_theme)) {
+    if (redraw_all || f_emulator != emulator_selected() || f_minute != minute || recolor(f_theme)) {
         draw_footer(); f_theme = th_gen; f_emulator = emulator_selected(); f_minute = minute;
-        f_letters = n_letters;
     }
-    if (n_letters) draw_strip();   // last: it goes over the rows and the footer
     redraw_all = false;
 }
 
@@ -509,8 +507,9 @@ int main(void)
 
         if (down & KEY_TOUCH) {
             touch_x = touch_px; touch_y = touch_y0 = touch_py;
-            on_strip = !notice[0] && n_letters && touch_x >= STRIP_X - 6;
-            touched_list = !notice[0] && !on_strip && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
+            touched_list = !notice[0] && touch_y >= HEADER_H && touch_y < 192 - FOOTER_H;
+            on_strip = touched_list && n_letters && touch_x >= STRIP_X - 6;
+            if (on_strip) touched_list = false;
             caught = touched_list && vel;      // this touch only stops the list
             vel = 0;
             // undo the resistance, in case the list is caught past an end
@@ -546,7 +545,7 @@ int main(void)
                 if (rep & KEY_DOWN) sel++;
                 if (rep & KEY_UP) sel--;
                 if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
-                    int l = (touch_y - STRIP_Y - letters_top()) / CELL;
+                    int h = letters_height(), l = (touch_y - HEADER_H - (AREA - h) / 2) * n_letters / h;
                     sel = letter_start[l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l];
                 }
                 if (tab == TAB_EMULATORS) {     // no letters here: one by one
@@ -580,7 +579,7 @@ int main(void)
             if (tap && touch_y0 < HEADER_H && touch_x >= tab_x[0] && touch_x < tab_x[TABS])
                 for (int i = 0; i < TABS; i++)
                     if (touch_x >= tab_x[i] && touch_x < tab_x[i + 1] && i != tab) { new_tab = i; break; }
-            if (tap && !on_strip && touch_y0 >= 192 - FOOTER_H) {
+            if (tap && touch_y0 >= 192 - FOOTER_H) {
                 if (touch_x >= 128) fav_pressed = true;
                 else if (touch_x >= 40) play = true;
                 else shot = true;                        // the clock
