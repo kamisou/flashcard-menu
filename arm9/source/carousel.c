@@ -26,7 +26,7 @@ static bool title_changed;
 static int color_h = 150 << 8, color_s = 60 << 8, target_h = 150, target_s = 60;
 static int clock;
 static int last_center, last_move;
-#define SETTLE 8             // frames without moving before reading the card
+#define SETTLE 5             // frames without moving (~90 ms) before reading the card
 
 static int make_texture(GL_TEXTURE_TYPE_ENUM type, int l, int a, int params_flags, const void *px, int colors, const u16 *pal)
 {
@@ -103,22 +103,9 @@ static void draw_string(const Font *f, int y, const u16 *s)
 void carousel_title(const Game *j)
 {
     memset(px_title, 0, 256 * 64);
-    if (j && text_width(&font_large, j->title) > 240 && text_width(&font_medium, j->title) > 240) {
-        // long title: two lines, breaking at the last space that fits
-        u16 line1[64];
-        int cut = 0, width = 0;
-        for (int i = 0; j->title[i]; i++) {
-            const Glyph *g = find_glyph(&font_medium, j->title[i]);
-            width += g ? g->av : 8;
-            if (width > 240) break;
-            if (j->title[i] == ' ') cut = i;
-        }
-        memcpy(line1, j->title, cut * 2);
-        line1[cut] = 0;
-        if (cut) draw_string(&font_medium, 1, line1);
-        draw_string(&font_medium, cut ? 18 : 8, j->title + (cut ? cut + 1 : 0));
-    } else if (j) {
-        bool fits = text_width(&font_large, j->title) <= 240;
+    if (j) {
+        // one line, so the maker always fits below; long titles are cut with an ellipsis
+        bool fits = font_covers(&font_large, j->title) && text_width(&font_large, j->title) <= 240;
         draw_string(fits ? &font_large : &font_medium, fits ? 0 : 3, j->title);
         if (j->maker[0]) draw_string(&font_small, 21, j->maker);
     }

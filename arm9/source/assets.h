@@ -3,11 +3,11 @@
 #include <nds/ndstypes.h>
 typedef struct { u16 code; u8 w, h; s8 x, y; u8 av; u32 off; } Glyph;
 typedef struct { const Glyph *g; const u8 *px; u16 n; u8 height, asc; } Font;
-extern const u8 px_large[47580];
+extern const u8 px_large[110995];
 extern const Font font_large;
-extern const u8 px_medium[29003];
+extern const u8 px_medium[606460];
 extern const Font font_medium;
-extern const u8 px_small[20758];
+extern const u8 px_small[47553];
 extern const Font font_small;
 extern const u8 tex_heart[1024];
 extern const u8 tex_disc[1024];
