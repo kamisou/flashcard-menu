@@ -1,0 +1,1 @@
+Coloque aqui as capas (.png, .jpg ou .bmp) com o mesmo nome do jogo.

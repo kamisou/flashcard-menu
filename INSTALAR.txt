@@ -1,0 +1,42 @@
+MENU COM CAPAS PARA R4 (r4isdhc.com, 2014 em diante)
+
+ANTES DE COMEÇAR
+Faça uma cópia de tudo o que está no cartão SD hoje. Guarde principalmente
+o arquivo R4.dat original. O cartão precisa estar em FAT32 (não exFAT).
+
+1. TESTE SEM TROCAR NADA
+   Copie para a raiz do cartão tudo o que está em "cartao-sd",
+   MENOS o r4.dat. Ligue o DS, entre no menu atual do R4 e abra BOOT.NDS.
+
+2. DEIXE O MENU ABRIR SOZINHO
+   Se o passo 1 funcionou, copie também o r4.dat, substituindo o original.
+   Para voltar ao menu antigo, devolva o R4.dat que você guardou.
+
+JOGOS
+   Coloque os .nds na pasta "jogos" (até 600). O save fica ao lado do jogo, com o
+   mesmo nome e final .sav.
+
+CAPAS
+   Coloque as imagens .png, .jpg ou .bmp na pasta "capas". Valem dois nomes:
+     - o mesmo do jogo:    Mario Kart DS.nds  ->  Mario Kart DS.png
+     - o código do jogo:   AMCE.png  (é assim que o GameTDB nomeia)
+   Trechos como "(USA)" são ignorados. Imagem .webp não abre.
+   O menu prepara as capas novas uma vez e depois abre rápido.
+
+BOTÕES
+   Direcional  escolher          L / R   pular 4
+   A           jogar             Y       marcar favorito
+   X           todos/favoritos   SELECT  reler o cartão
+   Também dá para tocar: um toque escolhe, outro toque abre.
+
+LIMITES
+   - Para sair de um jogo comercial e voltar ao menu, desligue e ligue o DS.
+   - Se aparecer "Este dump está cifrado", o jogo precisa da BIOS ARM7 do seu
+     DS em _pico/biosnds7.rom, ou de um dump com a área segura decifrada.
+   - Use só em cartões r4isdhc.com de 2014 em diante. Em outro R4 o motor
+     errado pode danificar o cartão.
+
+CRÉDITOS
+   Quem inicia os jogos é o Pico Loader 1.7.1, da LNH team. O r4.dat é o
+   nds-miniboot, de Adrian Siekierka. Fonte Nunito. Leitura de imagens com
+   stb_image, pngle e miniz. Licenças na pasta "licencas".
