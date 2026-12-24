@@ -38,10 +38,11 @@ LIBDIRS		+= $(BLOCKSDS)/libs/libnds
 # ---------------
 
 NAME		:= arm9
-BUILDDIR	:= build/$(NAME)
-ELF		:= build/$(NAME).elf
-DUMP		:= build/$(NAME).dump
-MAP		:= build/$(NAME).map
+UI_LANG		?= en
+BUILDDIR	:= build/$(NAME)-$(UI_LANG)
+ELF		:= build/$(NAME)-$(UI_LANG).elf
+DUMP		:= build/$(NAME)-$(UI_LANG).dump
+MAP		:= build/$(NAME)-$(UI_LANG).map
 SOUNDBANKDIR	:= $(BUILDDIR)/maxmod
 
 # Tools
@@ -114,6 +115,7 @@ ASFLAGS		:= -x assembler-with-cpp $(INCLUDEFLAGS) $(DEFINES) \
 
 CFLAGS		:= $(WARNFLAGS) $(INCLUDEFLAGS) $(DEFINES) \
 		   $(ARCH) -O2 -ffunction-sections -fdata-sections \
+		   -include lang/$(UI_LANG).h \
 		   -specs=$(SPECS) $(CFLAGS)
 
 CXXFLAGS	:= $(WARNFLAGS) $(INCLUDEFLAGS) $(DEFINES) \

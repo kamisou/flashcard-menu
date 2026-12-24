@@ -3995,8 +3995,8 @@ static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp
       }
 
       // can't error after this so, this is safe
-      // ALTERADO para o menu: guarda uma linha so e entrega cada uma a STBI_LINHA,
-      // para que fotos grandes caibam nos 4 MB do DS.
+      // MODIFIED for this menu: keeps a single row and hands each one to STBI_ROW,
+      // so that large pictures fit in the 4 MB of the DS.
       output = (stbi_uc *) stbi__malloc_mad2(n, z->s->img_x, 4);
       if (!output) { stbi__cleanup_jpeg(z); return stbi__errpuc("outofmem", "Out of memory"); }
 
@@ -4094,7 +4094,7 @@ static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp
                   for (i=0; i < z->s->img_x; ++i) { *out++ = y[i]; *out++ = 255; }
             }
          }
-         STBI_LINHA(j, z->s->img_x, z->s->img_y, output);
+         STBI_ROW(j, z->s->img_x, z->s->img_y, output);
       }
       stbi__cleanup_jpeg(z);
       *out_x = z->s->img_x;
