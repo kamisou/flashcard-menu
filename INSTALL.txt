@@ -36,9 +36,10 @@ COVERS
    The menu prepares new covers once and opens quickly afterwards.
 
 BUTTONS
-   Up / Down    choose           Left / Right  previous / next letter
+   D-pad        previous / next game
+   L / R        back / forward 4 games
    A            play             Y             toggle favorite
-   L / R        previous / next tab
+   X            next tab
    START        random game      SELECT        rescan the card
    Touch also works: one tap selects, another one launches. Tap a tab at
    the top to change lists, or slide along the A-Z strip on the right edge

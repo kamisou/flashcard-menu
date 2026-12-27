@@ -14,6 +14,7 @@
 #define FOOTER_H  24
 #define ROW_H   36
 #define AREA    (192 - HEADER_H - FOOTER_H)
+#define PAGE    4             // games skipped by L and R
 
 // Touch scrolling, in 1/16 of a pixel per frame.
 #define FLING_MIN  32    // a slower release does not keep scrolling
@@ -562,31 +563,19 @@ int main(void)
             if (down & (KEY_A | KEY_SELECT)) reload(true);
         } else {
             if (n_order) {
-                if (rep & KEY_DOWN) sel++;
-                if (rep & KEY_UP) sel--;
+                if (rep & (KEY_DOWN | KEY_RIGHT)) sel++;
+                if (rep & (KEY_UP | KEY_LEFT)) sel--;
+                if (rep & KEY_R) sel += PAGE;
+                if (rep & KEY_L) sel -= PAGE;
                 if (on_strip && (held & KEY_TOUCH)) {   // slide on the A-Z strip
                     int h = letters_height(), l = (touch_y - HEADER_H - (AREA - h) / 2) * n_letters / h;
                     sel = letter_start[l < 0 ? 0 : l >= n_letters ? n_letters - 1 : l];
                 }
-                if (tab == TAB_EMULATORS) {     // no letters here: one by one
-                    if (rep & KEY_RIGHT) sel++;
-                    if (rep & KEY_LEFT) sel--;
-                } else if (down & (KEY_LEFT | KEY_RIGHT)) {   // jump to the previous/next initial letter
-                    int g = library_initial(games[order[sel]]);
-                    if (down & KEY_RIGHT) {
-                        while (sel < n_order - 1 && library_initial(games[order[sel]]) == g) sel++;
-                    } else {
-                        while (sel > 0 && library_initial(games[order[sel]]) == g) sel--;
-                        // land on the first game of that previous group
-                        int g2 = library_initial(games[order[sel]]);
-                        while (sel > 0 && library_initial(games[order[sel - 1]]) == g2) sel--;
-                    }
-                }
                 if (sel < 0) sel = 0;
                 if (sel >= n_order) sel = n_order - 1;
                 // pressed against an end: bump into it, or bring the view back to it
-                int push = (down & (KEY_UP | KEY_LEFT)) && sel_antes == 0 ? -1 :
-                           (down & (KEY_DOWN | KEY_RIGHT)) && sel_antes == n_order - 1 ? 1 : 0;
+                int push = (down & (KEY_UP | KEY_LEFT | KEY_L)) && sel_antes == 0 ? -1 :
+                           (down & (KEY_DOWN | KEY_RIGHT | KEY_R)) && sel_antes == n_order - 1 ? 1 : 0;
                 if (push) {
                     follow_selection = scroll != (push < 0 ? 0 : scroll_max);
                     if (!follow_selection) vel = push * BUMP;
@@ -606,8 +595,7 @@ int main(void)
             }
             if (down & KEY_A) play = true;
             if (down & KEY_Y) fav_pressed = true;
-            if (down & KEY_L) new_tab = (tab + TABS - 1) % TABS;
-            if (down & KEY_R) new_tab = (tab + 1) % TABS;
+            if (down & KEY_X) new_tab = (tab + 1) % TABS;
             if (down & KEY_SELECT) { reload(true); dirty = true; continue; }
             if ((down & KEY_START) && n_order > 1) {   // random game from the current list
                 static bool seeded;
